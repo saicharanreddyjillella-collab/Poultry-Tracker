@@ -68,7 +68,7 @@ test('start a new flock on a farm', async ({ page, request }) => {
   await field(page, 'Placement Date *').fill(new Date().toISOString().slice(0, 10));
   await field(page, 'Chicks Placed *').fill('9800');
   await page.locator('form').getByRole('button', { name: /Create|Start|Save|Place/ }).click();
-  await expect(page.getByText(/Day 0|Day 1/).first()).toBeVisible();
+  await expect(page.getByText(/Active · day [01]\b/).first()).toBeVisible();
   const flocks = (await api(request, 'admin', 'GET', `/flocks/?farm=${id}&status=active`)).body;
   expect(flocks).toHaveLength(1);
 });

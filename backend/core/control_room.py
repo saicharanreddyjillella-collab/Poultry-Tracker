@@ -55,6 +55,8 @@ def control_room(active_flocks, farms, today):
             'feed_bags': round(float(stock['total']), 1),
             'last_entry': last_entry.isoformat() if last_entry else None, 'entry_today': entry_today,
             'last_entry_by': person(entries[0].entered_by) if entries else None,
+            'current_feed_type': f.feed_schedule_status.get('current_feed_type'),
+            'feed_stock_by_type': stock['by_type'],
             'next_action': action,
         })
         r = regions.setdefault(f.farm.region or '—', {'region': f.farm.region or '—', 'farms': set(), 'flocks': 0,

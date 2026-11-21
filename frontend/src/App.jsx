@@ -22,6 +22,7 @@ import Settings from './pages/Settings';
 import RateCards from './pages/RateCards';
 import Approvals from './pages/Approvals';
 import FeedTypes from './pages/FeedTypes';
+import QuickEntry from './pages/QuickEntry';
 import GrowerRanking from './pages/GrowerRanking';
 import SystemHealth from './pages/SystemHealth';
 import OwnerDashboard from './pages/OwnerDashboard';
@@ -66,6 +67,7 @@ function FeedsShell({ children }) {
   const { isAdmin, isPlant } = useAuth();
   const ops = isPlant ? [] : [
     { to: '/feeds', label: 'Today', icon: 'today', end: true },
+    { to: '/entry', label: 'Daily entry', icon: 'entry' },
     { to: '/farms', label: 'Farms', icon: 'farms' },
   ];
   ops.push({ to: '/feed', label: 'Feed', icon: 'feed', end: true });
@@ -77,9 +79,16 @@ function FeedsShell({ children }) {
     { to: '/settings', label: 'Settings', icon: 'settings' },
     { to: '/trash', label: 'Recycle Bin', icon: 'trash' },
   ];
+  // Phones: the four places supervisors go all day, with today's entry in the middle.
+  const bottom = isPlant ? [] : [
+    { to: '/feeds', label: 'Today', icon: 'today', end: true },
+    { to: '/farms', label: 'Farms', icon: 'farms' },
+    { to: '/entry', label: 'Entry', icon: 'plus', primary: true },
+    { to: '/feed', label: 'Feed', icon: 'feed', end: true },
+  ];
   return (
     <AppShell brandName={brand.feedsName} logo={brand.feedsLogo} home={isPlant ? '/feed' : '/feeds'}
-              showSearch={!isPlant} showAlerts={!isPlant}
+              showSearch={!isPlant} showAlerts={!isPlant} bottomNav={bottom}
               groups={[{ label: 'Operations', links: ops }, { label: 'Analysis', links: analysis }, { label: 'Admin', links: admin }]}>
       {children}
     </AppShell>
@@ -102,6 +111,7 @@ function AppRoutes() {
           {/* Sai Ram Feeds */}
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/feeds" element={<Navigate to="/" replace />} />
+          <Route path="/entry" element={<ProtectedRoute><QuickEntry /></ProtectedRoute>} />
           <Route path="/farms" element={<ProtectedRoute><FarmsList /></ProtectedRoute>} />
           <Route path="/farms/new" element={<ProtectedRoute><FarmForm /></ProtectedRoute>} />
           <Route path="/farms/:id/edit" element={<ProtectedRoute><FarmForm /></ProtectedRoute>} />

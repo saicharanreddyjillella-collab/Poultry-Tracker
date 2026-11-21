@@ -236,7 +236,7 @@ a.alert-farm:hover { color: var(--primary); }
 @media (max-width: 640px) {
   .header-actions { gap: 6px; }
   .header-actions .btn { min-height: 36px; padding: 0 10px; font-size: 0.8125rem; }
-  .header-actions .btn-primary { flex: 1 1 100%; min-height: 44px; font-size: 0.9375rem; }
+  .flock-header .header-actions .btn-primary { flex: 1 1 100%; min-height: 44px; font-size: 0.9375rem; }
 }
 
 /* Settings → Billing Rates */
@@ -292,3 +292,47 @@ a.alert-farm:hover { color: var(--primary); }
 .form-group-end { display: flex; align-items: flex-end; }
 .feed-badge + .feed-badge { margin-left: 4px; }
 .order-btns { display: inline-flex; gap: 2px; } .order-btns .btn-action { min-width: 26px; padding: 2px 6px; }
+
+/* ── Quick entry (Today's entries) ── */
+.qe-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.qe-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.qe-card.open { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.qe-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0;
+  padding: 0.875rem 1rem; text-align: left; font: inherit; color: var(--text); cursor: pointer; min-height: 56px; }
+.qe-farm { display: flex; flex-direction: column; min-width: 0; }
+.qe-farm .muted { font-size: 0.8125rem; }
+.qe-form { padding: 0 1rem 1rem; border-top: 1px solid #E4EAF0; }
+.qe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 0.75rem; }
+.qe-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+.qe-grid input, .qe-grid select { height: 48px; font-size: 1.125rem; border: 1px solid var(--border-strong); border-radius: 6px;
+  padding: 0 10px; font-family: var(--mono); color: var(--text); background: var(--surface); }
+.qe-grid select { font-family: inherit; font-size: 1rem; }
+.qe-grid input:focus, .qe-grid select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.qe-grid small { font-weight: 400; }
+.qe-form .link-btn { margin: 0.5rem 0 0; }
+.qe-actions { display: flex; gap: 8px; margin-top: 1rem; }
+.qe-actions .btn-primary { flex: 1; min-height: 48px; font-size: 1rem; }
+
+/* Phones: headers read left to right like the rest of the page */
+@media (max-width: 640px) {
+  .page-header { flex-direction: row; align-items: flex-start; justify-content: space-between; text-align: left; }
+  .page-header > div:first-child { flex: 1 1 100%; }
+  .page-header h1 { font-size: 1.25rem; }
+  .main-content { padding: 1rem 0.875rem; }
+}
+.feed-block { margin-bottom: 1.25rem; }
+.owner-block { margin: 1.25rem 0; }
+.farm-block { margin-bottom: 1.25rem; }
+.farm-block .panel-head h2 { display: flex; align-items: center; gap: 8px; }
+.flock-stock-line { margin: 0.75rem 0 0; font-size: 0.8125rem; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.h1-sub { font-size: 0.9375rem; font-weight: 500; font-family: var(--mono); }
+.documents-section { padding: 0.875rem 1rem; margin-bottom: 1.25rem; }
+.documents-section h2, .documents-section h3 { font-size: 0.9375rem; font-weight: 600; margin: 0 0 0.5rem; }
+/* Login */
+.login-page { background: var(--nav-bg); }
+.login-card { border-radius: 10px; border: 0; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); }
+.login-logo { width: 44px; height: 44px; font-size: 1rem; margin: 0 auto 0.5rem; display: inline-flex; }
+.login-header h1 { font-size: 1.25rem; font-weight: 600; }
+.qe-grid label { min-width: 0; }
+.qe-grid input, .qe-grid select { width: 100%; min-width: 0; box-sizing: border-box; }
+@media (max-width: 640px) { .cards-on-phone td.opt-empty { display: none !important; } }

@@ -2,8 +2,12 @@ import { useState, useEffect } from 'react';
 import { authAPI, farmAPI, getErrorMessage } from '../api/client';
 import { generatePassword, PASSWORD_HINT } from '../utils/password';
 import { useAuth } from '../context/AuthContext';
+import { Chip, Panel } from '../components/ui';
 import ConfirmModal from '../components/ConfirmModal';
 
+
+const ROLE_LABEL = { admin: 'Admin', supervisor: 'Supervisor', plant: 'Feed mill' };
+const ROLE_TONE = { admin: 'danger', supervisor: 'info', plant: 'warn' };
 export default function UserManagement() {
   const { isAdmin } = useAuth();
   const [users, setUsers] = useState([]);
@@ -254,50 +258,38 @@ export default function UserManagement() {
 
       {!showForm && error && <div className="error-msg">{error}</div>}
 
-      <div className="table-wrapper">
-        <table>
-          <thead>
-            <tr><th>Username</th><th>Name</th><th>Role</th><th>Phone</th><th>Regions</th><th></th></tr>
-          </thead>
-          <tbody>
-            {users.map(u => (
-              <tr key={u.id}>
-                <td>
-                  <strong>{u.username}</strong>
-                  {u.must_change_password && (
-                    <span className="farm-meta" title="Using a password set by an admin" style={{ display: 'block', fontSize: '0.75rem' }}>
-                      temporary password
-                    </span>
-                  )}
-                </td>
-                <td>{u.first_name} {u.last_name}</td>
-                <td><span className={`role-badge role-badge-${u.role}`}>{u.role}</span></td>
-                <td>{u.phone || '—'}</td>
-                <td>
-                  {u.role === 'admin' ? (
-                    <span className="farm-meta">All regions</span>
-                  ) : u.role === 'plant' ? (
-                    <span className="farm-meta">Feed only</span>
-                  ) : (u.assigned_regions || []).length > 0 ? (
-                    (u.assigned_regions || []).map(r => (
-                      <span key={r} className="region-tag-sm">{r}</span>
-                    ))
-                  ) : (
-                    <span className="farm-meta">None</span>
-                  )}
-                </td>
-                <td>
-                  <button className="btn-action btn-action-edit" onClick={() => startEdit(u)}>Edit</button>
-                  {u.role !== 'admin' && (
-                    <button className="btn-action btn-action-edit" onClick={() => resetPassword(u)} style={{ marginLeft: '0.25rem' }}>Reset password</button>
-                  )}
-                  <button className="btn-action btn-action-cancel" onClick={() => handleDelete(u)} style={{ marginLeft: '0.25rem' }}>Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Panel label="Users">
+        <div className="table-wrapper">
+          <table className="data-table cards-on-phone">
+            <thead>
+              <tr><th>User</th><th>Role</th><th>Phone</th><th>Regions</th><th></th></tr>
+            </thead>
+            <tbody>
+              {users.map(u => (
+                <tr key={u.id}>
+                  <td className="cell-main">
+                    <strong>{[u.first_name, u.last_name].filter(Boolean).join(' ') || u.username}</strong> <span className="muted">{u.username}</span>
+                    {u.must_change_password && <span className="cell-sub" title="Using a password set by an admin">temporary password</span>}
+                  </td>
+                  <td data-label="Role"><Chip tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role] || u.role}</Chip></td>
+                  <td data-label="Phone">{u.phone || '—'}</td>
+                  <td data-label="Regions">
+                    {u.role === 'admin' ? <span className="muted">All regions</span>
+                      : u.role === 'plant' ? <span className="muted">Feed only</span>
+                        : (u.assigned_regions || []).length > 0 ? (u.assigned_regions || []).map(r => <Chip key={r}>{r}</Chip>)
+                          : <span className="muted">None</span>}
+                  </td>
+                  <td className="row-actions">
+                    <button className="btn btn-secondary btn-sm" onClick={() => startEdit(u)}>Edit</button>
+                    {u.role !== 'admin' && <button className="btn btn-secondary btn-sm" onClick={() => resetPassword(u)}>Reset password</button>}
+                    <button className="btn btn-danger btn-sm" onClick={() => handleDelete(u)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
 
       <ConfirmModal
         open={confirm.open}

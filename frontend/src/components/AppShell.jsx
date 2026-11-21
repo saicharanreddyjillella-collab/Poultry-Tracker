@@ -21,7 +21,7 @@ function LogoMark({ name, logo }) {
  *
  * groups: [{ label, links: [{ to, label, icon, end }] }]  (already filtered for the user's role)
  */
-export default function AppShell({ brandName, logo, home, groups, showSearch, showAlerts, children }) {
+export default function AppShell({ brandName, logo, home, groups, showSearch, showAlerts, bottomNav = [], children }) {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -88,8 +88,22 @@ export default function AppShell({ brandName, logo, home, groups, showSearch, sh
           )}
           {showAlerts && <div className="topbar-alerts"><AlertBell /></div>}
         </header>
-        <main className="main-content">{children}</main>
+        <main className={`main-content ${bottomNav.length ? 'has-bottom-nav' : ''}`}>{children}</main>
       </div>
+      {bottomNav.length > 0 && (
+        <nav aria-label="Quick" className="bottom-nav">
+          {bottomNav.map(l => (
+            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `bn-link ${l.primary ? 'bn-primary' : ''} ${isActive ? 'active' : ''}`}>
+              <span className="bn-icon"><Icon name={l.icon} size={l.primary ? 24 : 20} /></span>
+              <span className="bn-label">{l.label}</span>
+            </NavLink>
+          ))}
+          <button type="button" className="bn-link" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+            <span className="bn-icon"><Icon name="menu" size={20} /></span>
+            <span className="bn-label">Menu</span>
+          </button>
+        </nav>
+      )}
     </div>
   );
 }
