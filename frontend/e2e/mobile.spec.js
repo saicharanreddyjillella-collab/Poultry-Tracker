@@ -7,7 +7,7 @@ test.beforeAll(() => reseed());
 test('menu opens from the hamburger and navigates', async ({ page }) => {
   await loginAs(page, 'sup_a', '/feeds');
   await page.locator('.nav-hamburger, .hamburger, button[aria-label*="menu" i]').first().click();
-  await page.locator('nav').getByRole('link', { name: 'Farms', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Farms', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Farms (4)' })).toBeVisible();
 });
 

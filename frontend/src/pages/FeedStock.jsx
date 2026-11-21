@@ -4,6 +4,10 @@ import { feedOrderAPI, feedStockAPI, feedRateAPI, feedTransferAPI, farmAPI, getE
 import { useAuth } from '../context/AuthContext';
 import { todayISO } from '../utils/dates';
 import FeedBadge from '../components/FeedBadge';
+import { Chip, Panel } from '../components/ui';
+import { fmtDate } from '../utils/format';
+
+const ORDER_TONE = { pending: 'warn', sent: 'info', delivered: 'ok', cancelled: undefined };
 import useFeedTypes from '../utils/useFeedTypes';
 
 export default function FeedStock() {
@@ -289,110 +293,109 @@ export default function FeedStock() {
       </>}
 
       {/* STOCK TABLE */}
-      <h2 className="section-title">Current Stock (bags at farm)</h2>
-      <div className="table-wrapper" style={{ marginBottom: '2rem' }}>
-        <table>
-          <thead>
-            <tr>
-              <th>Farm</th>
-              {stockTypes.map(t => <th key={t.key}>{t.code}</th>)}
-              <th>Total</th>
-              <th>Pending Orders</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stock.map(s => {
-              const totalPending = Object.values(s.pending_orders || {}).reduce((a, b) => a + b, 0);
-              return (
-                <tr key={s.farm_id}>
-                  <td><span className="farm-code-badge-sm">{s.farm_code}</span> {s.farm_name}</td>
-                  {stockTypes.map(t => {
-                    const v = s.stock[t.key] || 0;
-                    return <td key={t.key} className={v < 0 ? 'text-danger' : v <= 2 ? 'text-warning' : ''}>{fmtDec(v)}</td>;
-                  })}
-                  <td><strong>{fmtDec(s.stock.total)}</strong></td>
-                  <td>{totalPending > 0 ? <span className="order-pending-badge">{fmtDec(totalPending)} bags</span> : '—'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <Panel title="Current stock (bags at farm)" className="feed-block">
+        <div className="table-wrapper">
+          <table className="data-table cards-on-phone">
+            <thead>
+              <tr>
+                <th>Farm</th>
+                {stockTypes.map(t => <th key={t.key} className="r">{t.code}</th>)}
+                <th className="r">Total</th>
+                <th>Pending orders</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stock.map(s => {
+                const totalPending = Object.values(s.pending_orders || {}).reduce((a, b) => a + b, 0);
+                return (
+                  <tr key={s.farm_id}>
+                    <td className="cell-main"><strong>{s.farm_name}</strong> <span className="muted">{s.farm_code}</span></td>
+                    {stockTypes.map(t => {
+                      const v = s.stock[t.key] || 0;
+                      return <td key={t.key} data-label={t.code} className={`r num ${v < 0 ? 'tone-danger' : ''}`}>{v ? fmtDec(v) : <span className="muted">—</span>}</td>;
+                    })}
+                    <td data-label="Total" className="r num"><strong>{fmtDec(s.stock.total)}</strong></td>
+                    <td data-label="Pending orders">{totalPending > 0 ? <Chip tone="warn">{fmtDec(totalPending)} bags</Chip> : <span className="muted">—</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
 
       {/* ORDERS TABLE */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <h2 className="section-title" style={{ margin: 0 }}>Orders</h2>
-        <div className="order-filters">
+      <Panel title="Orders" className="feed-block" actions={
+        <span className="seg" role="group" aria-label="Order status">
           {['all', 'pending', 'sent', 'delivered'].map(f => (
-            <button key={f} className={`order-filter-btn ${filter === f ? 'order-filter-active' : ''}`} onClick={() => setFilter(f)}>
+            <button key={f} type="button" className={`seg-btn ${filter === f ? 'on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f.charAt(0).toUpperCase() + f.slice(1)}
             </button>
           ))}
-        </div>
-      </div>
-      <div className="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th><th>Farm</th><th>Type</th><th>Bags</th><th>Status</th><th>Ordered By</th><th>Sent</th><th>Delivered</th><th>Notes</th><th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.length === 0 ? (
-              <tr><td colSpan={10} style={{ textAlign: 'center', color: '#999', padding: '2rem' }}>No orders found</td></tr>
-            ) : orders.map(o => (
-              <tr key={o.id}>
-                <td>{new Date(o.order_date).toLocaleDateString('en-IN')}</td>
-                <td><span className="farm-code-badge-sm">{o.farm_code}</span> {o.farm_name}</td>
-                <td><FeedBadge type={o.feed_type} /></td>
-                <td><strong>{o.quantity_bags}</strong></td>
-                <td><span className={`order-status order-status-${o.status}`}>{o.status}</span></td>
-                <td>{o.ordered_by_name}</td>
-                <td>{o.sent_date ? new Date(o.sent_date).toLocaleDateString('en-IN') : '—'}</td>
-                <td>{o.delivered_date ? new Date(o.delivered_date).toLocaleDateString('en-IN') : '—'}</td>
-                <td>{o.notes || '—'}</td>
-                <td className="order-actions">
-                  {o.status === 'pending' && (isPlant || isAdmin) && (
-                    <button className="btn-action btn-action-send" onClick={() => handleAction(o.id, 'sent')}>Mark Sent</button>
-                  )}
-                  {o.status === 'sent' && !isPlant && (
-                    <button className="btn-action btn-action-deliver" onClick={() => handleAction(o.id, 'delivered')}>Confirm Delivery</button>
-                  )}
-                  {(o.status === 'pending' || o.status === 'sent') && !isPlant && (
-                    <button className="btn-action btn-action-cancel" onClick={() => handleAction(o.id, 'cancel')}>Cancel</button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* TRANSFERS */}
-      {transfers.length > 0 && (
-        <>
-          <h2 className="section-title" style={{ marginTop: '2rem' }}>Feed Transfers</h2>
+        </span>}>
+        {orders.length === 0 ? <p className="panel-body muted">No orders found</p> : (
           <div className="table-wrapper">
-            <table>
+            <table className="data-table cards-on-phone">
               <thead>
-                <tr><th>Date</th><th>From</th><th>To</th><th>Type</th><th>Bags</th><th>By</th><th>Notes</th></tr>
+                <tr>
+                  <th>Farm</th><th>Date</th><th>Type</th><th className="r">Bags</th><th>Status</th><th>Ordered by</th><th>Sent</th><th>Delivered</th><th>Notes</th><th></th>
+                </tr>
               </thead>
               <tbody>
-                {transfers.map(t => (
-                  <tr key={t.id}>
-                    <td>{t.date}</td>
-                    <td><span className="farm-code-badge-sm">{t.from_farm_code}</span> {t.from_farm_name}</td>
-                    <td><span className="farm-code-badge-sm">{t.to_farm_code}</span> {t.to_farm_name}</td>
-                    <td><FeedBadge type={t.feed_type} /></td>
-                    <td><strong>{t.quantity_bags}</strong></td>
-                    <td>{t.transferred_by_name}</td>
-                    <td>{t.notes || '—'}</td>
+                {orders.map(o => (
+                  <tr key={o.id}>
+                    <td className="cell-main"><strong>{o.farm_name}</strong> <span className="muted">{o.farm_code}</span></td>
+                    <td data-label="Date">{fmtDate(o.order_date)}</td>
+                    <td data-label="Type"><FeedBadge type={o.feed_type} /></td>
+                    <td data-label="Bags" className="r num"><strong>{o.quantity_bags}</strong></td>
+                    <td data-label="Status"><Chip tone={ORDER_TONE[o.status]}>{o.status.charAt(0).toUpperCase() + o.status.slice(1)}</Chip></td>
+                    <td data-label="Ordered by" className={o.ordered_by_name ? '' : 'opt-empty'}>{o.ordered_by_name || '—'}</td>
+                    <td data-label="Sent" className={o.sent_date ? '' : 'opt-empty'}>{o.sent_date ? fmtDate(o.sent_date) : '—'}</td>
+                    <td data-label="Delivered" className={o.delivered_date ? '' : 'opt-empty'}>{o.delivered_date ? fmtDate(o.delivered_date) : '—'}</td>
+                    <td data-label="Notes" className={o.notes ? '' : 'opt-empty'}>{o.notes || '—'}</td>
+                    <td className="row-actions">
+                      {o.status === 'pending' && (isPlant || isAdmin) && (
+                        <button className="btn btn-primary btn-sm" onClick={() => handleAction(o.id, 'sent')}>Mark Sent</button>
+                      )}
+                      {o.status === 'sent' && !isPlant && (
+                        <button className="btn btn-primary btn-sm" onClick={() => handleAction(o.id, 'delivered')}>Confirm Delivery</button>
+                      )}
+                      {(o.status === 'pending' || o.status === 'sent') && !isPlant && (
+                        <button className="btn btn-secondary btn-sm" onClick={() => handleAction(o.id, 'cancel')}>Cancel</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </>
+        )}
+      </Panel>
+
+      {/* TRANSFERS */}
+      {transfers.length > 0 && (
+        <Panel title="Feed transfers" className="feed-block">
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead>
+                <tr><th>Date</th><th>From</th><th>To</th><th>Type</th><th className="r">Bags</th><th>By</th><th>Notes</th></tr>
+              </thead>
+              <tbody>
+                {transfers.map(t => (
+                  <tr key={t.id}>
+                    <td className="cell-main">{fmtDate(t.date)}</td>
+                    <td data-label="From">{t.from_farm_name} <span className="muted">{t.from_farm_code}</span></td>
+                    <td data-label="To">{t.to_farm_name} <span className="muted">{t.to_farm_code}</span></td>
+                    <td data-label="Type"><FeedBadge type={t.feed_type} /></td>
+                    <td data-label="Bags" className="r num"><strong>{t.quantity_bags}</strong></td>
+                    <td data-label="By">{t.transferred_by_name}</td>
+                    <td data-label="Notes" className={t.notes ? '' : 'opt-empty'}>{t.notes || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
       )}
     </div>
   );

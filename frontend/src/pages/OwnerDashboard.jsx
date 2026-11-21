@@ -1,7 +1,7 @@
+import { Panel } from '../components/ui';
 import { useState, useEffect } from 'react';
 import { reportAPI } from '../api/client';
 
-const ALERT_ICON = { danger: '🔴', warning: '🟠', info: '🔵' };
 const RATING_CLASS = { Excellent: 'text-ok', Good: 'text-ok', Fair: '', Poor: 'text-danger' };
 
 export default function OwnerDashboard() {
@@ -44,18 +44,21 @@ export default function OwnerDashboard() {
           </div>
 
           {/* Alerts */}
-          <h2 style={{ marginTop: '1.5rem' }}>Alerts {data.alerts.length > 0 && <span className="badge">{data.alerts.length}</span>}</h2>
-          {data.alerts.length === 0 ? <p className="muted">No active alerts. 🎉</p> : (
-            <div className="alert-list">
-              {data.alerts.map((a, i) => (
-                <div key={i} className={`alert-row alert-row-${a.type}`}>
-                  <span>{ALERT_ICON[a.type] || '•'}</span>
-                  <span><strong>{a.farm_code}</strong> {a.farm_name}</span>
-                  <span className="alert-msg">{a.message}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <Panel title="Alerts" className="owner-block" actions={<span className="muted small">{data.alerts.length || 'none'}</span>}>
+            {data.alerts.length === 0 ? <p className="panel-body muted">No active alerts.</p> : (
+              <ul className="alert-list">
+                {data.alerts.map((a, i) => (
+                  <li key={i}>
+                    <span className={`dot dot-${a.type === 'danger' ? 'danger' : a.type === 'warning' ? 'warn' : 'info'}`} aria-hidden="true" />
+                    <div>
+                      <span className="alert-farm">{a.farm_code} {a.farm_name}</span>
+                      <span className="alert-msg">{a.message}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
 
           {/* Active cycle */}
           <h2 style={{ marginTop: '1.5rem' }}>Active Cycle</h2>

@@ -111,3 +111,24 @@
   .topbar .alert-bell-btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.25); }
   .topbar .alert-bell-dropdown { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; }
 }
+
+/* ── Bottom navigation (phones) ── */
+.bottom-nav { display: none; }
+@media (max-width: 640px) {
+  .bottom-nav {
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 10px rgba(16, 32, 48, 0.06);
+  }
+  .bn-link { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; min-height: 52px;
+    color: var(--text-muted); font-size: 0.6875rem; font-weight: 600; background: none; border: 0; font-family: inherit; cursor: pointer; }
+  .bn-link.active { color: var(--primary); }
+  .bn-primary .bn-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: #fff;
+    display: flex; align-items: center; justify-content: center; margin-top: -18px; box-shadow: 0 4px 12px rgba(15, 118, 110, 0.35); }
+  .bn-primary.active .bn-icon { background: var(--primary-light); }
+  .main-content.has-bottom-nav { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* the drawer opens above the bar */
+  .app-layout-open .bottom-nav { z-index: 40; }
+}

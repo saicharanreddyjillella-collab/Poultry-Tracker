@@ -42,7 +42,9 @@ export default function Login() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-header">
-          <span style={{ fontSize: '2rem' }}>🐔</span>
+          <span className="side-logo login-logo" aria-hidden="true">
+            {brand.feedsName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+          </span>
           <h1>{brand.feedsName}</h1>
           <p>Sign in to your account</p>
         </div>

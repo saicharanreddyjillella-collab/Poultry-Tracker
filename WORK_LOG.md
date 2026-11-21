@@ -1094,3 +1094,20 @@ settings admin-only; plant user = feed only.
   filters are page state (always applied in order) and the address only
   mirrors them; a top-bar search arrives with a fresh searchId and replaces
   the search text. farms/regions/mobile e2e passed 48/48 on repeat.
+
+## UI redesign 3/3 — remaining pages + supervisor phone mode  ✅ DONE
+- New "Today's entries" screen (/entry): every flock needing today's entry,
+  due first. Tap a farm → short form (mortality, culls, feed by type with
+  stock shown, water, weight) → save → the next due farm opens. Done rows
+  show who entered.
+- Phone bottom bar (Today · Farms · Entry · Feed · Menu); hidden on computers.
+- Restyled: Feed stock/orders/transfers (panels, status chips, empty fields
+  hidden on phone cards), Users (role chips, region chips), owner dashboard
+  alerts, farm page (current flock panel with tiles + feed stock line),
+  login logo; phone page headers tightened.
+- control_room rows now carry current_feed_type and feed_stock_by_type.
+- Tests: e2e quick-entry.spec (4: bottom bar, save flow + stored values,
+  stock error shown, no bar on desktop); farms/hatchery/mobile e2e and the
+  Users vitest updated to the new markup. Backend, vitest 63, e2e 140 green.
+- Bugs found: none (quick-entry form overflowed on phone during review —
+  fixed before commit).

@@ -19,7 +19,7 @@ test('supervisor records hatchery, dead on arrival and chick weight when placing
   await field(f, 'Avg Chick Weight (g)').fill('39');
   await f.getByRole('button', { name: 'Place Flock' }).click();
   await expect(f).toHaveCount(0);
-  await page.getByText('4,000 chicks').first().click();
+  await page.locator('.panel').filter({ hasText: '4,000 chicks' }).getByRole('link', { name: 'Open flock →' }).click();
   await expect(card(page)).toContainText('Hatchery: Balaji Chicks');
   await expect(card(page)).toContainText('Dead on arrival: 25 (0.63%)');
   await expect(card(page)).toContainText(/Avg chick weight: 39(\.0)? g/);

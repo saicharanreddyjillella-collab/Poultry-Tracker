@@ -96,6 +96,6 @@ test('Reset password gives a supervisor a new temporary password and shows it', 
 test('no Reset password button for admins', async () => {
   render(<UserManagement />);
   await screen.findByText('suresh');
-  const row = screen.getAllByRole('row').find(r => within(r).queryByText('admin', { selector: 'strong' }));
+  const row = screen.getAllByRole('row').find(r => within(r).queryByText('admin', { selector: '.cell-main .muted, .cell-main strong' }));
   expect(within(row).queryByRole('button', { name: 'Reset password' })).not.toBeInTheDocument();
 });

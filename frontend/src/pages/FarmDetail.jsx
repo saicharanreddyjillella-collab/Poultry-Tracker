@@ -5,6 +5,9 @@ import { useParams, Link } from 'react-router-dom';
 import { farmAPI, flockAPI, authAPI, hatcheryAPI, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import useFeedTypes from '../utils/useFeedTypes';
+import FeedBadge from '../components/FeedBadge';
+import { Chip, Panel, StatTile } from '../components/ui';
+import { fmtDate } from '../utils/format';
 import DocumentsSection from '../components/DocumentsSection';
 import FarmPerformanceHistory from '../components/FarmPerformanceHistory';
 import { todayISO } from '../utils/dates';
@@ -90,7 +93,7 @@ export default function FarmDetail() {
       <div className="page-header">
         <div>
           <Link to="/farms" className="back-link">&larr; All Farms</Link>
-          <h1><span className="farm-code-badge">{farm.farm_code}</span> {farm.name}</h1>
+          <h1>{farm.name} <span className="muted h1-sub">{farm.farm_code}</span></h1>
           <p className="farm-meta">{farm.owner_name} &middot; {farm.region} &middot; {farm.shed_type}{farm.supervisor_names && <> &middot; Supervisor: {farm.supervisor_names}</>}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -178,46 +181,38 @@ export default function FarmDetail() {
       })()}
 
       {/* CURRENT FLOCK (active) */}
-      <h2 className="section-title">Current Flock</h2>
-      {activeFlocks.length > 0 ? (
-        <div className="card-grid" style={{ marginBottom: '2rem' }}>
-          {activeFlocks.map(flock => (
-            <Link to={`/flocks/${flock.id}`} key={flock.id} className="flock-card flock-card-active">
-              <div className="flock-header">
-                <span className="flock-badge-active">ACTIVE</span>
-                <span className="flock-age">Day {flock.age_days}</span>
-              </div>
-              <p className="farm-meta">Placed: {flock.placement_date} &middot; {flock.chick_count.toLocaleString()} chicks{flock.supervisor_name && <> &middot; {flock.supervisor_name}</>}</p>
-              <div className="flock-stats">
-                <div><strong>{flock.live_birds.toLocaleString()}</strong><br /><small>Live</small></div>
-                <div className={flock.mortality_percentage > 5 ? 'text-danger' : ''}>
-                  <strong>{flock.mortality_percentage}%</strong><br /><small>Mortality</small>
-                </div>
-                <div><strong>{parseFloat(flock.total_feed_kg).toLocaleString()} kg</strong><br /><small>Feed</small></div>
-                <div><strong>{flock.fcr ?? '—'}</strong><br /><small>FCR</small></div>
-              </div>
-              {flock.flock_feed_stock && (
-                <div className="flock-stock-row">
-                  <small>Stock:</small>
-                  {Object.entries(flock.flock_feed_stock.by_type || {}).map(([k, v]) => (
-                    <span key={k} className="feed-badge-sm">{feedTypes.code(k)}:{v}</span>
-                  ))}
-                  <span className="feed-badge-sm"><strong>{flock.flock_feed_stock.total}</strong></span>
-                </div>
-              )}
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="empty-state" style={{ marginBottom: '2rem' }}>
-          <p>No active flock. Place a new flock to start tracking.</p>
-        </div>
+      {activeFlocks.length > 0 ? activeFlocks.map(flock => (
+        <Panel key={flock.id} className="farm-block"
+               title={<>Current flock <Chip tone={flock.live_birds > 0 ? 'ok' : 'info'}>{flock.live_birds > 0 ? `Active · day ${flock.age_days}` : 'Sold out · bill due'}</Chip></>}
+               id={`flock-${flock.id}`}
+               actions={<Link to={`/flocks/${flock.id}`} className="btn btn-primary btn-sm">Open flock →</Link>}>
+          <div className="panel-body">
+            <p className="farm-meta">Placed {fmtDate(flock.placement_date)} · {flock.chick_count.toLocaleString()} chicks{flock.supervisor_name && <> · {flock.supervisor_name}</>}</p>
+            <div className="stats-grid tiles tiles-4">
+              <StatTile label="Live birds" value={flock.live_birds.toLocaleString()} />
+              <StatTile label="Mortality" value={`${flock.mortality_percentage}%`} tone={flock.mortality_percentage > 5 ? 'danger' : undefined}
+                        note={flock.mortality_percentage > 5 ? 'Above 5%' : undefined} />
+              <StatTile label="Feed used" value={parseFloat(flock.total_feed_kg).toLocaleString()} unit="kg" />
+              <StatTile label="FCR" value={flock.fcr ?? '—'} />
+            </div>
+            {flock.flock_feed_stock && (
+              <p className="flock-stock-line"><span className="muted">Feed on farm:</span>{' '}
+                {Object.entries(flock.flock_feed_stock.by_type || {}).map(([k, v]) => <FeedBadge key={k} type={k}>{feedTypes.code(k)} {v}</FeedBadge>)}
+                {' '}<strong className="num">{flock.flock_feed_stock.total} bags</strong>
+              </p>
+            )}
+          </div>
+        </Panel>
+      )) : (
+        <Panel title="Current flock" className="farm-block">
+          <p className="panel-body muted">No active flock. Use “+ New Flock” to place one.</p>
+        </Panel>
       )}
 
       {/* CUMULATIVE — all closed flocks */}
       {cumulative && cumulative.closed_flock_count > 0 && (
         <>
-          <h2 className="section-title">Farm Cumulative ({cumulative.closed_flock_count} completed batch{cumulative.closed_flock_count > 1 ? 'es' : ''})</h2>
+          <h2 className="section-h">All completed batches ({cumulative.closed_flock_count})</h2>
           <div className="stats-grid stats-grid-wide" style={{ marginBottom: '1.5rem' }}>
             <div className="stat-card stat-highlight">
               <span className="stat-label">Birds Placed</span>
@@ -262,28 +257,26 @@ export default function FarmDetail() {
 
       {/* PREVIOUS FLOCKS (closed) */}
       {closedFlocks.length > 0 && (
-        <>
-          <h2 className="section-title">Previous Batches</h2>
-          <div className="card-grid">
-            {closedFlocks.map(flock => (
-              <Link to={`/flocks/${flock.id}`} key={flock.id} className="flock-card flock-card-closed">
-                <div className="flock-header">
-                  <span className="flock-badge-closed">COMPLETED</span>
-                  <span className="flock-age">{flock.age_days} days</span>
-                </div>
-                <p className="farm-meta">Placed: {flock.placement_date} &middot; {flock.chick_count.toLocaleString()} chicks</p>
-                <div className="flock-stats">
-                  <div><strong>{flock.total_sold_birds.toLocaleString()}</strong><br /><small>Sold</small></div>
-                  <div><strong>{parseFloat(flock.total_sold_weight_kg).toLocaleString()} kg</strong><br /><small>Weight</small></div>
-                  <div className={flock.mortality_percentage > 5 ? 'text-danger' : ''}>
-                    <strong>{flock.mortality_percentage}%</strong><br /><small>Mortality</small>
-                  </div>
-                  <div><strong>{flock.fcr ?? '—'}</strong><br /><small>FCR</small></div>
-                </div>
-              </Link>
-            ))}
+        <Panel title={`Previous batches (${closedFlocks.length})`} className="farm-block">
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead><tr><th>Placed</th><th className="r">Chicks</th><th className="r">Sold</th><th className="r">Weight (kg)</th><th className="r">Mort %</th><th className="r">FCR</th><th></th></tr></thead>
+              <tbody>
+                {closedFlocks.map(flock => (
+                  <tr key={flock.id}>
+                    <td className="cell-main"><Link to={`/flocks/${flock.id}`} className="cell-title">{fmtDate(flock.placement_date)}</Link> <span className="muted">{flock.age_days} days</span></td>
+                    <td data-label="Chicks" className="r num">{flock.chick_count.toLocaleString()}</td>
+                    <td data-label="Sold" className="r num">{flock.total_sold_birds.toLocaleString()}</td>
+                    <td data-label="Weight (kg)" className="r num">{parseFloat(flock.total_sold_weight_kg).toLocaleString()}</td>
+                    <td data-label="Mort %" className={`r num ${flock.mortality_percentage > 5 ? 'tone-danger' : ''}`}>{flock.mortality_percentage}</td>
+                    <td data-label="FCR" className="r num">{flock.fcr ?? '—'}</td>
+                    <td className="row-actions"><Link to={`/flocks/${flock.id}/bill`} className="btn btn-secondary btn-sm">Bill</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </>
+        </Panel>
       )}
 
       <FarmPerformanceHistory farmId={farm.id} />
