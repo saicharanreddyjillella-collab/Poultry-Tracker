@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { trashAPI, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { Panel } from '../components/ui';
 import ConfirmModal from '../components/ConfirmModal';
 
 // E14 — admin Recycle Bin: everything deleted (farms, flocks, entries, sales,
@@ -47,42 +48,46 @@ export default function RecycleBin() {
 
   return (
     <div className="page">
-      <h1>Recycle Bin</h1>
-      <p style={{ color: '#666', marginTop: '-0.5rem' }}>
-        Deleted records are kept here and can be restored. Bills and records under a billed flock
-        can never be deleted.
-      </p>
+      <div className="page-header">
+        <div>
+          <h1>Recycle Bin</h1>
+          <p className="farm-meta">Deleted records are kept here and can be restored. Bills and records under a billed flock
+            can never be deleted.</p>
+        </div>
+      </div>
       {notice && <div className="alert-banner alert-banner-success" role="status">{notice}</div>}
       {error && <div className="error-msg" role="alert">{error}</div>}
-      {rows === null && <div className="loading">Loading…</div>}
-      {rows && rows.length === 0 && <div className="empty-state"><p>Nothing has been deleted.</p></div>}
-      {rows && rows.length > 0 && (
-        <div className="table-wrapper">
-          <table className="report-table">
-            <thead>
-              <tr><th>Deleted</th><th>What</th><th>Also removed with it</th><th>By</th><th></th></tr>
-            </thead>
-            <tbody>
-              {rows.map(row => (
-                <tr key={row.batch}>
-                  <td>{fmt(row.deleted_at)}</td>
-                  <td>{row.summary}</td>
-                  <td>
-                    {Object.keys(row.also_removed).length === 0 ? '—'
-                      : Object.entries(row.also_removed).map(([k, n]) => `${n} ${plural(k, n)}`).join(', ')}
-                  </td>
-                  <td>{row.deleted_by || '—'}</td>
-                  <td>
-                    <button className="btn btn-secondary" disabled={busy !== null} onClick={() => setPending(row)}>
-                      {busy === row.batch ? 'Restoring…' : 'Restore'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Panel title="Deleted records" actions={rows && <span className="muted small">{rows.length || 'none'}</span>}>
+        {rows === null && <p className="panel-body muted">Loading…</p>}
+        {rows && rows.length === 0 && <p className="panel-body muted">Nothing has been deleted.</p>}
+        {rows && rows.length > 0 && (
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead>
+                <tr><th>What</th><th>Deleted</th><th>Also removed with it</th><th>By</th><th></th></tr>
+              </thead>
+              <tbody>
+                {rows.map(row => (
+                  <tr key={row.batch}>
+                    <td className="cell-main"><span className="cell-title">{row.summary}</span></td>
+                    <td data-label="Deleted">{fmt(row.deleted_at)}</td>
+                    <td data-label="Also removed" className={Object.keys(row.also_removed).length ? '' : 'opt-empty'}>
+                      {Object.keys(row.also_removed).length === 0 ? '—'
+                        : Object.entries(row.also_removed).map(([k, n]) => `${n} ${plural(k, n)}`).join(', ')}
+                    </td>
+                    <td data-label="By">{row.deleted_by || '—'}</td>
+                    <td className="cell-action">
+                      <button className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => setPending(row)}>
+                        {busy === row.batch ? 'Restoring…' : 'Restore'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
       <ConfirmModal
         open={pending !== null}
         title="Restore?"

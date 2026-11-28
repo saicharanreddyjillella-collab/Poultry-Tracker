@@ -1,12 +1,14 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { insightsAPI, getErrorMessage } from '../api/client';
+import { Chip, Panel } from '../components/ui';
+import { fmtDate } from '../utils/format';
 import FeatureOff from '../components/FeatureOff';
 import { useFeatures } from '../utils/features';
 import '../styles/insights.css';
 
 const n = (v) => Number(v || 0).toLocaleString('en-IN');
-const scoreClass = (s) => (s >= 67 ? 'sev-ok' : s >= 34 ? 'sev-medium' : 'sev-high');
+const scoreTone = (s) => (s >= 67 ? 'ok' : s >= 34 ? 'warn' : 'danger');
 
 export default function GrowerRanking() {
   const { loaded, isOn } = useFeatures();
@@ -35,119 +37,128 @@ function GrowerRankingPage() {
     setQuery(q);
   };
 
+  const avail = (g) => (g.available ? <Chip tone="ok">Free</Chip> : <span className="muted small">{g.availability}</span>);
+
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Who Gets the Next Chicks</h1>
+        <div>
+          <h1>Who Gets the Next Chicks</h1>
+          <p className="farm-meta">Growers ranked on their last {data?.max_cycles ?? 4} settled flocks (2 years): feed efficiency
+            45%, mortality 35%, consistency 20% — compared with your other growers, so 100 is the best.</p>
+        </div>
         <Link to="/insights" className="btn btn-secondary">← Insights</Link>
       </div>
-      <p className="muted">Growers ranked on their last {data?.max_cycles ?? 4} settled flocks (2 years): feed efficiency
-        45%, mortality 35%, consistency 20% — each compared with your other growers, so 100 is the best. Enter the chicks
-        you have to see which free farms should get them.</p>
 
-      <form className="loc-row form-card" onSubmit={submit} style={{ marginBottom: '1rem' }}>
-        <div className="form-group"><label>Chicks available</label>
-          <input value={form.chicks} inputMode="numeric" placeholder="e.g. 30000" onChange={e => setForm({ ...form, chicks: e.target.value })} /></div>
-        <div className="form-group"><label>Rest days after a flock</label>
-          <input value={form.rest_days} inputMode="numeric" onChange={e => setForm({ ...form, rest_days: e.target.value })} /></div>
-        <div className="form-group"><label>Region</label>
-          <select value={form.region} onChange={e => setForm({ ...form, region: e.target.value })}>
-            <option value="">All regions</option>
-            {(data?.regions || []).map(r => <option key={r} value={r}>{r}</option>)}
-          </select></div>
-        <button type="submit" className="btn btn-primary">Plan</button>
-      </form>
+      <Panel title="Plan a placement">
+        <form className="loc-row inline-form" onSubmit={submit}>
+          <div className="form-group"><label>Chicks available</label>
+            <input value={form.chicks} inputMode="numeric" placeholder="e.g. 30000" onChange={e => setForm({ ...form, chicks: e.target.value })} /></div>
+          <div className="form-group"><label>Rest days after a flock</label>
+            <input value={form.rest_days} inputMode="numeric" onChange={e => setForm({ ...form, rest_days: e.target.value })} /></div>
+          <div className="form-group"><label>Region</label>
+            <select value={form.region} onChange={e => setForm({ ...form, region: e.target.value })}>
+              <option value="">All regions</option>
+              {(data?.regions || []).map(r => <option key={r} value={r}>{r}</option>)}
+            </select></div>
+          <button type="submit" className="btn btn-primary">Plan</button>
+        </form>
+      </Panel>
 
       {error && <div className="alert-banner alert-banner-danger">{error}</div>}
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
         <>
           {data.plan && (
-            <section className="placement-plan" style={{ marginBottom: '1.5rem' }}>
-              <h2>Placement plan</h2>
+            <Panel title="Placement plan" className="placement-plan">
               {data.plan.rows.length === 0 ? (
-                <div className="alert-banner alert-banner-warning">No free farm can take these chicks
-                  (farms need no running flock, {data.rest_days}+ rest days, and a capacity the chicks fill within ±5%).</div>
+                <p className="panel-body tone-warn">No free farm can take these chicks
+                  (farms need no running flock, {data.rest_days}+ rest days, and a capacity the chicks fill within ±5%).</p>
               ) : (
                 <>
                   <div className="table-wrapper">
-                    <table>
-                      <thead><tr><th>#</th><th>Farm</th><th>Region</th><th>Score</th><th>Capacity</th><th>Chicks</th></tr></thead>
+                    <table className="data-table cards-on-phone">
+                      <thead><tr><th>Farm</th><th>Region</th><th className="r">Score</th><th className="r">Capacity</th><th className="r">Chicks</th></tr></thead>
                       <tbody>
                         {data.plan.rows.map((p, i) => (
                           <tr key={p.farm_id}>
-                            <td>{i + 1}</td>
-                            <td><Link to={`/farms/${p.farm_id}`}>{p.farm_name}</Link></td>
-                            <td>{p.region}</td>
-                            <td>{p.score == null ? <span className="muted">new</span> : p.score}</td>
-                            <td>{n(p.capacity)}</td>
-                            <td><strong>{n(p.chicks)}</strong></td>
+                            <td className="cell-main"><span className="muted">{i + 1}.</span> <Link to={`/farms/${p.farm_id}`} className="cell-title">{p.farm_name}</Link></td>
+                            <td data-label="Region">{p.region}</td>
+                            <td data-label="Score" className="r">{p.score == null ? <Chip>new</Chip> : <Chip tone={scoreTone(p.score)}>{p.score}</Chip>}</td>
+                            <td data-label="Capacity" className="r num">{n(p.capacity)}</td>
+                            <td data-label="Chicks" className="r num"><strong>{n(p.chicks)}</strong></td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <p className="plan-total">Placed {n(data.plan.allocated)} chicks{data.plan.left_over ? <> · <strong>{n(data.plan.left_over)} left over</strong> (no free farm they fit)</> : ''}.</p>
+                  <p className="plan-total panel-foot">Placed {n(data.plan.allocated)} chicks{data.plan.left_over ? <> · <strong>{n(data.plan.left_over)} left over</strong> (no free farm they fit)</> : ''}.</p>
                 </>
               )}
-            </section>
+            </Panel>
           )}
 
-          <h2>Ranking</h2>
-          {data.growers.length === 0 ? <div className="alert-banner">No settled flocks in the last 2 years yet.</div> : (
-            <div className="table-wrapper">
-              <table>
-                <thead><tr><th>#</th><th>Farm</th><th>Score</th><th>FCR</th><th>Mortality</th><th>FCR spread</th><th>Cycles</th><th>Next chicks?</th></tr></thead>
-                <tbody>
-                  {data.growers.map(g => (
-                    <Fragment key={g.farm_id}>
-                      <tr className="grower-row" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === g.farm_id ? null : g.farm_id)}>
-                        <td>{g.rank}</td>
-                        <td><strong>{g.farm_name}</strong><br /><small className="muted">{g.owner_name} · {g.region} · {open === g.farm_id ? '▾ hide' : '▸ cycles'}</small></td>
-                        <td><span className={`sev ${scoreClass(g.score)}`}>{g.score}</span></td>
-                        <td>{g.avg_fcr}</td>
-                        <td>{g.avg_mortality_pct}%</td>
-                        <td>{g.fcr_spread ?? '—'}</td>
-                        <td>{g.cycle_count}</td>
-                        <td>{g.available ? <span className="gap-ok">Free</span> : <small className="muted">{g.availability}</small>}</td>
-                      </tr>
-                      {open === g.farm_id && (
-                        <tr><td colSpan={8} style={{ background: 'var(--bg)' }}>
-                          <p style={{ margin: '0.25rem 0' }}>Score parts (vs your other growers): feed efficiency {g.parts.fcr},
-                            mortality {g.parts.mortality}, consistency {g.parts.consistency}.</p>
-                          <table>
-                            <thead><tr><th>Settled</th><th>Placed</th><th>FCR</th><th>Mortality</th><th>Avg weight</th><th>Age</th></tr></thead>
-                            <tbody>
-                              {g.cycles.map(c => (
-                                <tr key={c.flock_id}><td>{c.closed}</td><td>{c.placement_date}</td><td>{c.fcr}</td>
-                                  <td>{c.mortality_pct}%</td><td>{c.avg_weight_kg ? `${c.avg_weight_kg} kg` : '—'}</td><td>{c.age_days}d</td></tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </td></tr>
-                      )}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {data.new_growers.length > 0 && (
-            <>
-              <h2 style={{ marginTop: '1.5rem' }}>New growers (no settled flock yet)</h2>
+          <Panel title="Ranking" actions={<span className="muted small">tap a grower for its flocks</span>}>
+            {data.growers.length === 0 ? <p className="panel-body muted">No settled flocks in the last 2 years yet.</p> : (
               <div className="table-wrapper">
-                <table>
-                  <thead><tr><th>Farm</th><th>Region</th><th>Capacity</th><th>Next chicks?</th></tr></thead>
+                <table className="data-table cards-on-phone">
+                  <thead><tr><th>Grower</th><th className="r">Score</th><th className="r">FCR</th><th className="r">Mortality</th><th className="r">FCR spread</th><th className="r">Cycles</th><th>Next chicks?</th></tr></thead>
                   <tbody>
-                    {data.new_growers.map(g => (
-                      <tr key={g.farm_id}><td>{g.farm_name}</td><td>{g.region}</td><td>{n(g.capacity)}</td>
-                        <td>{g.available ? <span className="gap-ok">Free</span> : <small className="muted">{g.availability}</small>}</td></tr>
+                    {data.growers.map(g => (
+                      <Fragment key={g.farm_id}>
+                        <tr className="grower-row row-toggle" aria-expanded={open === g.farm_id} onClick={() => setOpen(open === g.farm_id ? null : g.farm_id)}>
+                          <td className="cell-main"><span className="muted">{g.rank}.</span> <strong className="cell-title">{g.farm_name}</strong>
+                            <div className="cell-sub">{g.owner_name} · {g.region} · <span className="toggle-hint">{open === g.farm_id ? '▾ hide' : '▸ cycles'}</span></div></td>
+                          <td data-label="Score" className="r"><Chip tone={scoreTone(g.score)}>{g.score}</Chip></td>
+                          <td data-label="FCR" className="r num">{g.avg_fcr}</td>
+                          <td data-label="Mortality" className="r num">{g.avg_mortality_pct}%</td>
+                          <td data-label="FCR spread" className="r num">{g.fcr_spread ?? '—'}</td>
+                          <td data-label="Cycles" className="r num">{g.cycle_count}</td>
+                          <td data-label="Next chicks?" className="cell-wide">{avail(g)}</td>
+                        </tr>
+                        {open === g.farm_id && (
+                          <tr><td colSpan={7} className="cell-detail">
+                            <p>Score parts (vs your other growers): feed efficiency {g.parts.fcr},
+                              mortality {g.parts.mortality}, consistency {g.parts.consistency}.</p>
+                            <div className="table-wrapper">
+                              <table className="data-table">
+                                <thead><tr><th>Settled</th><th>Placed</th><th className="r">FCR</th><th className="r">Mortality</th><th className="r">Avg weight</th><th className="r">Age</th></tr></thead>
+                                <tbody>
+                                  {g.cycles.map(c => (
+                                    <tr key={c.flock_id}><td>{fmtDate(c.closed)}</td><td>{fmtDate(c.placement_date)}</td><td className="r num">{c.fcr}</td>
+                                      <td className="r num">{c.mortality_pct}%</td><td className="r num">{c.avg_weight_kg ? `${c.avg_weight_kg} kg` : '—'}</td><td className="r num">{c.age_days}d</td></tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td></tr>
+                        )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </>
+            )}
+          </Panel>
+
+          {data.new_growers.length > 0 && (
+            <Panel title="New growers" actions={<span className="muted small">no settled flock yet</span>}>
+              <div className="table-wrapper">
+                <table className="data-table cards-on-phone">
+                  <thead><tr><th>Farm</th><th>Region</th><th className="r">Capacity</th><th>Next chicks?</th></tr></thead>
+                  <tbody>
+                    {data.new_growers.map(g => (
+                      <tr key={g.farm_id}>
+                        <td className="cell-main"><span className="cell-title">{g.farm_name}</span></td>
+                        <td data-label="Region">{g.region}</td>
+                        <td data-label="Capacity" className="r num">{n(g.capacity)}</td>
+                        <td data-label="Next chicks?" className="cell-wide">{avail(g)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
           )}
         </>
       )}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { insightsAPI, regionLocationAPI, getErrorMessage } from '../api/client';
+import { Panel, StatTile } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import '../styles/insights.css';
 
@@ -31,14 +32,14 @@ function RegionLocations({ onSaved }) {
   };
 
   return (
-    <section style={{ marginTop: '2rem' }}>
-      <h2>Region locations</h2>
-      <p className="muted">One map point per region is used for its weather. In Google Maps, long-press the middle of the
-        region and copy the two numbers (e.g. 17.38500, 78.48670) — or tap “Use my location” while you are there.</p>
-      {msg && <div className="alert-banner">{msg}</div>}
+    <Panel title="Region locations">
+      <p className="panel-body muted small" style={{ paddingBottom: 0 }}>One map point per region is used for its weather. In Google
+        Maps, long-press the middle of the region and copy the two numbers (e.g. 17.38500, 78.48670) — or tap “Use my location”
+        while you are there.</p>
+      {msg && <div className="alert-banner" style={{ margin: '0.75rem 1rem 0' }}>{msg}</div>}
       {rows.map(r => (
-        <div className="loc-row" key={r.region} data-region={r.region}>
-          <strong>{r.region}</strong>
+        <div className="loc-row inline-form" key={r.region} data-region={r.region}>
+          <strong className="loc-name">{r.region}</strong>
           <div className="form-group"><label>Latitude</label>
             <input value={value(r.region, 'latitude')} onChange={e => set(r.region, 'latitude', e.target.value)} placeholder="17.38500" inputMode="decimal" /></div>
           <div className="form-group"><label>Longitude</label>
@@ -47,7 +48,7 @@ function RegionLocations({ onSaved }) {
           <button type="button" className="btn btn-primary" onClick={() => save(r.region)}>Save</button>
         </div>
       ))}
-    </section>
+    </Panel>
   );
 }
 
@@ -65,11 +66,13 @@ export default function HeatStress() {
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Heat Stress Forecast</h1>
+        <div>
+          <h1>Heat Stress Forecast</h1>
+          <p className="farm-meta">Next 5 days from each region's weather forecast, adjusted for the birds' age that day (heavy birds
+            28+ days suffer most) and the shed (EC sheds are better protected).</p>
+        </div>
         {isAdmin && <Link to="/insights" className="btn btn-secondary">← Insights</Link>}
       </div>
-      <p className="muted">Next 5 days, from the weather forecast for each region, adjusted for the birds' age on each day
-        (heavy birds 28+ days suffer most; young chicks less) and the shed (EC sheds are better protected).</p>
       {error && <div className="alert-banner alert-banner-danger">{error}</div>}
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
@@ -83,22 +86,57 @@ export default function HeatStress() {
           {data.regions.filter(r => r.error).map(r => (
             <div key={r.region} className="alert-banner alert-banner-warning">{r.region}: {r.error}</div>
           ))}
-          <div className="stats-grid" style={{ marginBottom: '1rem' }}>
-            <div className={`stat-card ${data.summary.at_risk_next_3_days ? 'stat-alert' : ''}`}>
-              <span className="stat-label">Farms at danger+ (3 days)</span><span className="stat-value">{data.summary.at_risk_next_3_days}</span></div>
-            <div className="stat-card"><span className="stat-label">At emergency (3 days)</span><span className="stat-value">{data.summary.emergency_next_3_days}</span></div>
+          <div className="stats-grid tiles">
+            <StatTile label="Farms at danger or worse" value={data.summary.at_risk_next_3_days} note="next 3 days"
+                      tone={data.summary.at_risk_next_3_days ? 'danger' : 'ok'} />
+            <StatTile label="At emergency" value={data.summary.emergency_next_3_days} note="next 3 days"
+                      tone={data.summary.emergency_next_3_days ? 'danger' : undefined} />
           </div>
 
-          {data.regions.some(r => r.days.length) && (
-            <>
-              <h2>Weather by region</h2>
+          <Panel title="Farms" actions={
+            <span className="heat-legend">
+              {['none', 'watch', 'danger', 'emergency'].map(l => <Level key={l} level={l} />)}
+              <span className="muted small">cell = birds' age that day</span>
+            </span>}>
+            {data.farms.length === 0 ? <p className="panel-body muted">No active flocks with a weather forecast.</p> : (
               <div className="table-wrapper">
-                <table>
+                <table className="data-table heat-grid">
+                  <thead><tr><th>Farm</th><th>Shed</th>{data.dates.map(d => <th key={d}>{dayLabel(d)}</th>)}</tr></thead>
+                  <tbody>
+                    {data.farms.map(f => (
+                      <tr key={f.flock_id}>
+                        <td className="sticky-col"><Link to={`/flocks/${f.flock_id}`} className="cell-title">{f.farm_name}</Link><div className="cell-sub">{f.region}</div></td>
+                        <td>{f.shed_type === 'EC' ? 'EC' : 'Open'}</td>
+                        {f.days.map(c => (
+                          <td key={c.date} className="heat-cell"><Level level={c.level} /><small>day {c.age}</small></td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+
+          {['watch', 'danger', 'emergency'].some(l => levelsSeen.has(l)) && (
+            <Panel title="What to do">
+              <ul className="todo-list">
+                {['watch', 'danger', 'emergency'].filter(l => levelsSeen.has(l)).map(l => (
+                  <li key={l}><Level level={l} /> <span>{data.advice[l]}</span></li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
+          {data.regions.some(r => r.days.length) && (
+            <Panel title="Weather by region">
+              <div className="table-wrapper">
+                <table className="data-table heat-grid">
                   <thead><tr><th>Region</th>{data.dates.map(d => <th key={d}>{dayLabel(d)}</th>)}</tr></thead>
                   <tbody>
                     {data.regions.filter(r => r.days.length).map(r => (
                       <tr key={r.region}>
-                        <td>{r.region}</td>
+                        <td className="sticky-col"><strong>{r.region}</strong></td>
                         {r.days.map(d => (
                           <td key={d.date} className="heat-cell">
                             <Level level={d.level} />
@@ -110,42 +148,7 @@ export default function HeatStress() {
                   </tbody>
                 </table>
               </div>
-            </>
-          )}
-
-          <h2 style={{ marginTop: '1.5rem' }}>Farms</h2>
-          <div className="heat-legend">
-            {['none', 'watch', 'danger', 'emergency'].map(l => <Level key={l} level={l} />)}
-            <span className="muted">Cell shows the birds' age that day.</span>
-          </div>
-          {data.farms.length === 0 ? <div className="alert-banner">No active flocks with a weather forecast.</div> : (
-            <div className="table-wrapper">
-              <table>
-                <thead><tr><th>Farm</th><th>Shed</th>{data.dates.map(d => <th key={d}>{dayLabel(d)}</th>)}</tr></thead>
-                <tbody>
-                  {data.farms.map(f => (
-                    <tr key={f.flock_id}>
-                      <td><Link to={`/flocks/${f.flock_id}`}>{f.farm_name}</Link><br /><small className="muted">{f.region}</small></td>
-                      <td>{f.shed_type === 'EC' ? 'EC' : 'Open'}</td>
-                      {f.days.map(c => (
-                        <td key={c.date} className="heat-cell"><Level level={c.level} /><small>day {c.age}</small></td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {['watch', 'danger', 'emergency'].some(l => levelsSeen.has(l)) && (
-            <>
-              <h2 style={{ marginTop: '1.5rem' }}>What to do</h2>
-              <ul style={{ lineHeight: 1.6 }}>
-                {['watch', 'danger', 'emergency'].filter(l => levelsSeen.has(l)).map(l => (
-                  <li key={l}><Level level={l} /> {data.advice[l]}</li>
-                ))}
-              </ul>
-            </>
+            </Panel>
           )}
         </>
       )}
