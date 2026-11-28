@@ -4,7 +4,12 @@ import { reportAPI } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ScopeSwitch from '../components/ScopeSwitch';
 import { useScope } from '../utils/useScope';
+import { Chip, Panel, StatTile } from '../components/ui';
+import { fmtDate } from '../utils/format';
 
+const VIEWS = [['monthly', 'Monthly'], ['tilldate', 'Till Date'], ['region', 'Region']];
+
+/** Results of sold flocks: one month, everything to date, or by region. Company costs for admins only. */
 export default function Reports() {
   const { isAdmin } = useAuth();   // company costs: admin only
   const [view, setView] = useState('monthly'); // monthly, tilldate, region
@@ -61,129 +66,139 @@ export default function Reports() {
     } catch { alert('Export failed'); }
   };
 
+  const mortCls = (p) => `r num ${p > 5 ? 'tone-danger' : ''}`;
+
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Reports</h1>
-        <span className="head-spacer" />
-        <ScopeSwitch info={data} onChange={setScope} />
-        {view === 'monthly' && <button className="btn btn-secondary" onClick={handleExport}>Export Excel</button>}
+        <div>
+          <h1>Reports</h1>
+          {data && view === 'monthly' && <p className="farm-meta">{data.month_name} {data.year} · {data.flocks_count} flock{data.flocks_count === 1 ? '' : 's'} sold</p>}
+        </div>
+        <div className="header-actions">
+          <ScopeSwitch info={data} onChange={setScope} />
+          {view === 'monthly' && <button className="btn btn-secondary" onClick={handleExport}>Export Excel</button>}
+        </div>
       </div>
 
-      {/* FILTERS BAR */}
-      <div className="report-filters-bar">
-        <div className="report-view-tabs">
-          <button className={`report-tab ${view === 'monthly' ? 'report-tab-active' : ''}`} onClick={() => setView('monthly')}>Monthly</button>
-          <button className={`report-tab ${view === 'tilldate' ? 'report-tab-active' : ''}`} onClick={() => setView('tilldate')}>Till Date</button>
-          <button className={`report-tab ${view === 'region' ? 'report-tab-active' : ''}`} onClick={() => setView('region')}>Region</button>
-        </div>
-        <div className="report-filter-controls">
-          {view === 'monthly' && (
-            <>
-              <select value={month} onChange={e => setMonth(parseInt(e.target.value))}>
-                {months.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
-              </select>
-              <select value={year} onChange={e => setYear(parseInt(e.target.value))}>
-                {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
-            </>
-          )}
-          {view === 'region' && regions.length > 0 && (
-            <select value={regionFilter} onChange={e => setRegionFilter(e.target.value)}>
-              <option value="">All Regions</option>
-              {regions.map(r => <option key={r} value={r}>{r}</option>)}
+      <div className="filter-row">
+        <span className="seg" role="group" aria-label="Report">
+          {VIEWS.map(([k, label]) => (
+            <button key={k} type="button" className={`seg-btn ${view === k ? 'on' : ''}`} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>
+          ))}
+        </span>
+        <span className="head-spacer" />
+        {view === 'monthly' && (
+          <>
+            <select className="filter-select" aria-label="Month" value={month} onChange={e => setMonth(parseInt(e.target.value))}>
+              {months.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
             </select>
-          )}
-        </div>
+            <select className="filter-select" aria-label="Year" value={year} onChange={e => setYear(parseInt(e.target.value))}>
+              {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </>
+        )}
+        {view === 'region' && regions.length > 0 && (
+          <select className="filter-select" aria-label="Region" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}>
+            <option value="">All regions</option>
+            {regions.map(r => <option key={r} value={r}>{r}</option>)}
+          </select>
+        )}
       </div>
 
       {loading ? <ReportSkeleton /> : !data ? (
-        <div className="empty-state"><p>No data available.</p></div>
+        <Panel label="Report"><p className="panel-body muted">No data available.</p></Panel>
       ) : (
         <>
-          {/* MONTHLY VIEW */}
           {view === 'monthly' && (
-            <>
-              <p className="report-subtitle">{data.month_name} {data.year} — {data.flocks_count} flock(s) sold</p>
+            <Panel title={`Flocks sold in ${data.month_name} ${data.year}`}>
               {data.flocks && data.flocks.length > 0 ? (
                 <div className="table-wrapper">
-                  <table className="report-table">
+                  <table className="data-table cards-on-phone">
                     <thead>
                       <tr>
-                        <th>Farm</th><th>Owner</th><th>Region</th><th>Placed</th><th>Chicks</th>
-                        <th>Age</th><th>Mort%</th><th>Sold</th><th>Weight</th><th>Avg Wt</th>
-                        <th>Feed kg</th><th>FCR</th>{isAdmin && <th>Cost/kg</th>}
+                        <th>Farm</th><th>Region</th><th>Placed</th><th className="r">Chicks</th>
+                        <th className="r">Age</th><th className="r">Mort %</th><th className="r">Sold</th><th className="r">Weight kg</th><th className="r">Avg wt</th>
+                        <th className="r">Feed kg</th><th className="r">FCR</th>{isAdmin && <th className="r">Cost/kg</th>}
                       </tr>
                     </thead>
                     <tbody>
                       {data.flocks.map((f, i) => (
                         <tr key={i}>
-                          <td><span className="farm-code-badge-sm">{f.farm_code}</span> {f.farm_name}</td>
-                          <td>{f.owner}</td><td>{f.region}</td>
-                          <td>{f.placement_date}</td><td>{fmt(f.chick_count)}</td>
-                          <td>{f.age_days}d</td>
-                          <td className={f.mortality_pct > 5 ? 'text-danger' : ''}>{f.mortality_pct}%</td>
-                          <td>{fmt(f.total_sold_birds)}</td>
-                          <td>{fmtDec(f.total_sold_weight_kg)} kg</td>
-                          <td>{f.avg_bird_weight_kg ? `${f.avg_bird_weight_kg} kg` : '—'}</td>
-                          <td>{fmt(f.total_feed_kg)}</td>
-                          <td>{f.fcr ?? '—'}</td>
-                          {isAdmin && <td className={f.cost_per_kg_production > 95 ? 'text-danger' : f.cost_per_kg_production ? 'text-ok' : ''}>
-                            {f.cost_per_kg_production ? `₹${fmtDec(f.cost_per_kg_production)}` : '—'}
+                          <td className="cell-main"><span className="cell-title">{f.farm_name}</span> <span className="muted">{f.farm_code}</span>
+                            <div className="cell-sub">{f.owner}</div></td>
+                          <td data-label="Region">{f.region || '—'}</td>
+                          <td data-label="Placed">{fmtDate(f.placement_date)}</td>
+                          <td data-label="Chicks" className="r num">{fmt(f.chick_count)}</td>
+                          <td data-label="Age" className="r num">{f.age_days}d</td>
+                          <td data-label="Mort %" className={mortCls(f.mortality_pct)}>{f.mortality_pct}%</td>
+                          <td data-label="Sold" className="r num">{fmt(f.total_sold_birds)}</td>
+                          <td data-label="Weight kg" className="r num">{fmtDec(f.total_sold_weight_kg)}</td>
+                          <td data-label="Avg wt" className="r num">{f.avg_bird_weight_kg ? `${f.avg_bird_weight_kg} kg` : '—'}</td>
+                          <td data-label="Feed kg" className="r num">{fmt(f.total_feed_kg)}</td>
+                          <td data-label="FCR" className="r num">{f.fcr ?? '—'}</td>
+                          {isAdmin && <td data-label="Cost/kg" className="r num">
+                            {f.cost_per_kg_production ? <Chip tone={f.cost_per_kg_production > 95 ? 'danger' : 'ok'}>₹{fmtDec(f.cost_per_kg_production)}</Chip> : '—'}
                           </td>}
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              ) : <div className="empty-state"><p>No flocks sold in {data.month_name} {data.year}</p></div>}
+              ) : <p className="panel-body muted">No flocks sold in {data.month_name} {data.year}.</p>}
+            </Panel>
+          )}
+
+          {view === 'tilldate' && (
+            <>
+              <div className="stats-grid tiles">
+                <StatTile label="Birds Placed" value={fmt(data.total_birds_placed)} />
+                <StatTile label="Mortality" value={fmt(data.total_mortality)} note={`${data.mortality_percentage}% of placed`}
+                          tone={data.mortality_percentage > 5 ? 'danger' : undefined} />
+                <StatTile label="Live Birds" value={fmt(data.total_live_birds)} />
+                <StatTile label="Birds Sold" value={fmt(data.total_sold_birds)} />
+                <StatTile label="Weight Sold" value={fmtDec(data.total_sold_weight_kg)} unit="kg" />
+                <StatTile label="Total Feed" value={fmt(data.total_feed_kg)} unit="kg" note={`${fmt(data.total_feed_bags)} bags`} />
+                <StatTile label="FCR" value={data.fcr ?? '—'} />
+              </div>
+              {isAdmin && (
+                <div className="stats-grid tiles">
+                  <StatTile label="Feed Cost" value={`₹${fmt(data.total_feed_cost)}`} />
+                  <StatTile label="Cost per kg" value={data.cost_per_kg_production ? `₹${fmtDec(data.cost_per_kg_production)}` : '—'} />
+                  <StatTile label="Sale Amount" value={`₹${fmt(data.total_sale_amount)}`} />
+                </div>
+              )}
             </>
           )}
 
-          {/* TILL DATE VIEW */}
-          {view === 'tilldate' && (
-            <div className="stats-grid stats-grid-wide" style={{ marginTop: '1rem' }}>
-              <div className="stat-card"><span className="stat-label">Total Birds Placed</span><span className="stat-value">{fmt(data.total_birds_placed)}</span></div>
-              <div className="stat-card"><span className="stat-label">Total Mortality</span><span className="stat-value">{fmt(data.total_mortality)} ({data.mortality_percentage}%)</span></div>
-              <div className="stat-card"><span className="stat-label">Live Birds</span><span className="stat-value">{fmt(data.total_live_birds)}</span></div>
-              <div className="stat-card"><span className="stat-label">Birds Sold</span><span className="stat-value">{fmt(data.total_sold_birds)}</span></div>
-              <div className="stat-card"><span className="stat-label">Weight Sold</span><span className="stat-value">{fmtDec(data.total_sold_weight_kg)} kg</span></div>
-              <div className="stat-card"><span className="stat-label">Total Feed</span><span className="stat-value">{fmt(data.total_feed_kg)} kg ({fmt(data.total_feed_bags)} bags)</span></div>
-              <div className="stat-card"><span className="stat-label">FCR</span><span className="stat-value">{data.fcr ?? '—'}</span></div>
-              {isAdmin && <>
-              <div className="stat-card"><span className="stat-label">Feed Cost</span><span className="stat-value">₹{fmt(data.total_feed_cost)}</span></div>
-              <div className="stat-card"><span className="stat-label">Cost per kg</span><span className="stat-value">{data.cost_per_kg_production ? `₹${fmtDec(data.cost_per_kg_production)}` : '—'}</span></div>
-              <div className="stat-card"><span className="stat-label">Sale Amount</span><span className="stat-value">₹{fmt(data.total_sale_amount)}</span></div>
-              </>}
-            </div>
-          )}
-
-          {/* REGION VIEW */}
           {view === 'region' && (
-            <>
+            <Panel title="By region" actions={<span className="muted small">closed flocks</span>}>
               {data.data && data.data.length > 0 ? (
-                <div className="table-wrapper" style={{ marginTop: '1rem' }}>
-                  <table className="report-table">
+                <div className="table-wrapper">
+                  <table className="data-table cards-on-phone">
                     <thead>
-                      <tr><th>Region</th><th>Farms</th><th>Batches</th><th>Placed</th><th>Mort%</th><th>Sold</th><th>Weight</th><th>Feed kg</th><th>FCR</th></tr>
+                      <tr><th>Region</th><th className="r">Farms</th><th className="r">Batches</th><th className="r">Placed</th><th className="r">Mort %</th>
+                        <th className="r">Sold</th><th className="r">Weight kg</th><th className="r">Feed kg</th><th className="r">FCR</th></tr>
                     </thead>
                     <tbody>
                       {data.data.map((r, i) => (
                         <tr key={i}>
-                          <td><strong>{r.region}</strong></td>
-                          <td>{r.farms}</td><td>{r.batches}</td><td>{fmt(r.total_placed)}</td>
-                          <td className={r.mortality_pct > 5 ? 'text-danger' : ''}>{r.mortality_pct}%</td>
-                          <td>{fmt(r.total_sold_birds)}</td>
-                          <td>{fmtDec(r.total_sold_weight)} kg</td>
-                          <td>{fmt(r.total_feed_kg)}</td>
-                          <td>{r.fcr ?? '—'}</td>
+                          <td className="cell-main"><strong className="cell-title">{r.region}</strong></td>
+                          <td data-label="Farms" className="r num">{r.farms}</td>
+                          <td data-label="Batches" className="r num">{r.batches}</td>
+                          <td data-label="Placed" className="r num">{fmt(r.total_placed)}</td>
+                          <td data-label="Mort %" className={mortCls(r.mortality_pct)}>{r.mortality_pct}%</td>
+                          <td data-label="Sold" className="r num">{fmt(r.total_sold_birds)}</td>
+                          <td data-label="Weight kg" className="r num">{fmtDec(r.total_sold_weight)}</td>
+                          <td data-label="Feed kg" className="r num">{fmt(r.total_feed_kg)}</td>
+                          <td data-label="FCR" className="r num">{r.fcr ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              ) : <div className="empty-state"><p>No closed flocks found{regionFilter ? ` in ${regionFilter}` : ''}</p></div>}
-            </>
+              ) : <p className="panel-body muted">No closed flocks{regionFilter ? ` in ${regionFilter}` : ''}.</p>}
+            </Panel>
           )}
         </>
       )}

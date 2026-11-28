@@ -55,7 +55,7 @@ test('admin finds it in Insights → Feed Audit, worst first, with its rupee val
 test('region filter and "Problems only"', async ({ page }) => {
   await loginAs(page, 'admin', '/feed-audit');
   await expect(page.locator('tbody tr').first()).toBeVisible();
-  await field(page, 'Region').selectOption('Zone-B');
+  await page.getByLabel('Region').selectOption('Zone-B');
   await expect(page.getByText('No feed problems found.')).toBeVisible();     // Zone-B has none
   await page.getByLabel('Problems only').uncheck();
   await expect(page.locator('tbody')).toContainText('Venkat Farm');

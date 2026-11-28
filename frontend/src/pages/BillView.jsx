@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { billAPI, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import brand from '../config/brand';
+import { Chip } from '../components/ui';
 import BillPayments from '../components/BillPayments';
 
 const REOPEN_MIN_CHARS = 10;
@@ -49,20 +50,19 @@ export default function BillView() {
 
   return (
     <div className="page bill-page">
-      <div className="bill-no-print">
+      <div className="bill-no-print bill-toolbar">
         <Link to={`/flocks/${flockId}`} className="back-link">&larr; Back to Flock</Link>
-        <button className="btn btn-secondary" onClick={() => window.print()} style={{ float: 'right' }}>Print Bill</button>
+        <span className="head-spacer" />
+        <Chip>Locked{bill.version > 1 ? ` · Revision ${bill.version}` : ''}</Chip>
         {isAdmin && !showReopen && (
-          <button className="btn btn-danger" onClick={() => setShowReopen(true)} style={{ float: 'right', marginRight: '0.5rem' }}>Reopen Bill</button>
+          <button className="btn btn-secondary btn-danger-text" onClick={() => setShowReopen(true)}>Reopen Bill</button>
         )}
-        <span style={{ float: 'right', marginRight: '0.75rem', lineHeight: '2.2rem', fontSize: '0.85rem', color: '#555' }}>
-          🔒 Locked{bill.version > 1 ? ` · Revision ${bill.version}` : ''}
-        </span>
+        <button className="btn btn-primary" onClick={() => window.print()}>Print Bill</button>
       </div>
 
       {showReopen && (
-        <div className="card bill-no-print" style={{ margin: '1rem 0', padding: '1rem', borderLeft: '4px solid #c0392b' }}>
-          <h3 style={{ marginTop: 0 }}>Reopen this bill?</h3>
+        <div className="panel panel-body bill-no-print reopen-box">
+          <h3>Reopen this bill?</h3>
           <p style={{ fontSize: '0.9rem' }}>
             This archives version {bill.version} (₹{fmt(bill.net_payable)}) permanently and sets the flock back to active so its
             entries and sales can be corrected. Closing the flock again generates version {bill.version + 1}. The reason is recorded

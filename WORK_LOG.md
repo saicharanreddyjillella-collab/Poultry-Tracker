@@ -1111,3 +1111,15 @@ settings admin-only; plant user = feed only.
   Users vitest updated to the new markup. Backend, vitest 63, e2e 140 green.
 - Bugs found: none (quick-entry form overflowed on phone during review —
   fixed before commit).
+
+## UI redesign 3/3 (cont.) — reports and insight pages  ✅ DONE
+- Restyled to panels, figure tiles, status chips and phone cards: Reports
+  (view switch as a segmented control), Break-even, Feed forecast, Feed audit,
+  Who gets the next chicks, Best day to lift, Chick quality by hatchery,
+  Heat stress, System health, Recycle bin, and the bill page toolbar.
+- Long explanations moved into a one-line page description; expandable rows
+  (lift days, grower cycles, hatchery flocks) open inside the row on phones.
+- Heat grids scroll sideways on phones with the farm name kept in view.
+- Tests: feed-audit e2e uses the labelled Region select. Backend, vitest 63,
+  e2e 143 green; phone and desktop screenshots reviewed.
+- Bugs found: none.

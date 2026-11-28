@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Chip, Panel } from '../components/ui';
 import { Link } from 'react-router-dom';
 import { featureAPI, getErrorMessage } from '../api/client';
 import '../styles/insights.css';
@@ -19,7 +20,7 @@ export default function SystemHealth() {
     <div className="page">
       <div className="page-header">
         <h1>System Health</h1>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div className="header-actions">
           <button className="btn btn-secondary" onClick={load}>Refresh</button>
           <Link to="/settings" className="btn btn-secondary">← Settings</Link>
         </div>
@@ -41,41 +42,43 @@ export default function SystemHealth() {
             ))}
           </div>
 
-          <h2>Recent errors</h2>
-          {data.recent_errors.length === 0 ? <p className="muted">No errors recorded.</p> : (
+          <Panel title="Recent errors" actions={<span className="muted small">{data.recent_errors.length || 'none'}</span>}>
+            {data.recent_errors.length === 0 ? <p className="panel-body muted">No errors recorded.</p> : (
+              <div className="table-wrapper">
+                <table className="data-table cards-on-phone">
+                  <thead><tr><th>When</th><th>Where</th><th>What</th></tr></thead>
+                  <tbody>
+                    {data.recent_errors.map(e => (
+                      <tr key={e.id}>
+                        <td className="cell-main nowrap">{when(e.timestamp)}</td>
+                        <td data-label="Where">{e.source === 'screen' ? 'Screen' : 'Server'}{e.path ? <span className="cell-sub">{e.path}</span> : null}</td>
+                        <td data-label="What" className="cell-wide break-word">{e.message}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+
+          <Panel title="Who is active">
             <div className="table-wrapper">
-              <table>
-                <thead><tr><th>When</th><th>Where</th><th>What</th></tr></thead>
+              <table className="data-table cards-on-phone">
+                <thead><tr><th>User</th><th>Role</th><th>Last sign-in</th><th>Last change</th><th className="r">Changes (7 days)</th></tr></thead>
                 <tbody>
-                  {data.recent_errors.map(e => (
-                    <tr key={e.id}>
-                      <td style={{ whiteSpace: 'nowrap' }}>{when(e.timestamp)}</td>
-                      <td>{e.source === 'screen' ? 'Screen' : 'Server'}{e.path ? <><br /><small className="muted">{e.path}</small></> : null}</td>
-                      <td style={{ wordBreak: 'break-word' }}>{e.message}</td>
+                  {data.users.map(u => (
+                    <tr key={u.id}>
+                      <td className="cell-main"><strong className="cell-title">{u.name}</strong> <span className="muted">{u.username}</span></td>
+                      <td className="cell-action"><Chip>{u.role}</Chip></td>
+                      <td data-label="Last sign-in">{when(u.last_login)}</td>
+                      <td data-label="Last change">{when(u.last_change)}</td>
+                      <td data-label="Changes (7 days)" className="r num">{u.changes_7d}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-
-          <h2 style={{ marginTop: '1.5rem' }}>Who is active</h2>
-          <div className="table-wrapper">
-            <table>
-              <thead><tr><th>User</th><th>Role</th><th>Last sign-in</th><th>Last change</th><th>Changes (7 days)</th></tr></thead>
-              <tbody>
-                {data.users.map(u => (
-                  <tr key={u.id}>
-                    <td>{u.name}<br /><small className="muted">{u.username}</small></td>
-                    <td>{u.role}</td>
-                    <td>{when(u.last_login)}</td>
-                    <td>{when(u.last_change)}</td>
-                    <td>{u.changes_7d}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          </Panel>
         </>
       )}
     </div>

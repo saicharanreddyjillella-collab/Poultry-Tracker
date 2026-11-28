@@ -336,3 +336,50 @@ a.alert-farm:hover { color: var(--primary); }
 .qe-grid label { min-width: 0; }
 .qe-grid input, .qe-grid select { width: 100%; min-width: 0; box-sizing: border-box; }
 @media (max-width: 640px) { .cards-on-phone td.opt-empty { display: none !important; } }
+/* Filter bar above a report: segmented view picker, then selects pushed right. */
+.filter-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 1rem; }
+.stats-grid.tiles + .stats-grid.tiles { margin-top: -0.25rem; }
+.page > .panel { margin-bottom: 1rem; }
+.data-table tfoot .row-total td { border-top: 2px solid var(--border-strong); font-weight: 600; background: var(--surface-2, #F7F9FB); }
+.page-intro { color: var(--text-muted); font-size: 0.875rem; max-width: 72ch; margin: -0.25rem 0 1rem; }
+/* Rows that open to show detail (lift days, grower cycles, hatchery flocks) */
+.row-toggle { cursor: pointer; }
+.row-toggle .toggle-hint { color: var(--text-muted); font-size: 0.75rem; font-weight: 400; }
+.cell-detail { background: var(--bg); padding: 0.75rem 1rem !important; }
+.cell-detail .table-wrapper { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow-x: auto; }
+.cell-detail p { margin: 0 0 0.5rem; font-size: 0.8125rem; }
+.flag-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.flag-list li { display: flex; gap: 6px; align-items: baseline; font-size: 0.8125rem; }
+.how-list { margin: 0; padding: 0.875rem 1rem 0.875rem 2rem; color: var(--text-muted); font-size: 0.8125rem; line-height: 1.6; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; padding: 0.875rem 1rem; }
+.inline-form .form-group { margin: 0; min-width: 0; flex: 1 1 160px; }
+.inline-form .btn { flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .cards-on-phone tfoot { display: block; }
+  .cards-on-phone td.cell-wide, .cards-on-phone td.cell-detail { grid-column: 1 / -1; display: block; }
+  .cards-on-phone td.cell-wide[data-label]::before { display: block; margin-bottom: 2px; }
+}
+.check-inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
+.panel-highlight { border-color: var(--warning); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.15); }
+.row-best td { font-weight: 700; background: #EEF7F2; }
+.advice-cell { max-width: 280px; font-size: 0.8125rem; }
+@media (max-width: 640px) { .advice-cell { max-width: none; } }
+.btn-danger-text { color: var(--danger) !important; }
+.heat-grid .sticky-col { position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 120px; }
+.heat-grid .heat-cell small { display: block; color: var(--text-muted); font-size: 0.6875rem; margin-top: 2px; white-space: nowrap; }
+.heat-legend { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.todo-list { list-style: none; margin: 0; padding: 0.875rem 1rem; display: grid; gap: 0.625rem; font-size: 0.875rem; line-height: 1.5; }
+.todo-list li { display: flex; gap: 8px; align-items: baseline; }
+.loc-row.inline-form + .loc-row.inline-form { border-top: 1px solid #E4EAF0; }
+.loc-name { flex: 0 0 90px; align-self: center; }
+.nowrap { white-space: nowrap; }
+.break-word { word-break: break-word; }
+.health-checks { margin-bottom: 1rem; }
+.bill-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 1rem; }
+.bill-toolbar .back-link { margin: 0; }
+.reopen-box { border-left: 4px solid var(--danger); margin-bottom: 1rem; }
+.reopen-box h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+/* Title block with a one-line description: takes the free space so the header buttons stay on the right. */
+.page-header > div:first-child:has(> .farm-meta) { flex: 1 1 320px; min-width: 0; }
+.page-header .farm-meta { max-width: 80ch; }
+@media (max-width: 640px) { .loc-name { flex-basis: 100%; } .inline-form .form-group { flex-basis: 100%; } }
