@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from ..models import UserProfile, Farm
+from ..models import ROLE_CHOICES, UserProfile, Farm
 
 
 # ── E15: token lifecycle ───────────────────────────────────────────────────
@@ -127,6 +127,32 @@ def change_password(request):
     return Response({'message': 'Password changed', **_issue_tokens(user), 'user': _user_data(user)})
 
 
+def _save_app_roles(user, data):
+    """app_roles: {app: role or ''} — '' / null removes that app."""
+    from ..models import AppRole
+    roles = data.get('app_roles')
+    if not isinstance(roles, dict):
+        return None
+    valid_apps = dict(AppRole.APP_CHOICES)
+    valid_roles = dict(AppRole.ROLE_CHOICES)
+    for app, role in roles.items():
+        if app not in valid_apps:
+            return f'Unknown app: {app}'
+        if role and role not in valid_roles:
+            return f'Unknown role: {role}'
+    for app, role in roles.items():
+        if role:
+            AppRole.objects.update_or_create(user=user, app=app, defaults={'role': role})
+        else:
+            AppRole.objects.filter(user=user, app=app).delete()
+    return None
+
+
+def _app_roles_of(user):
+    from ..app_access import roles
+    return roles(user)
+
+
 @api_view(['GET', 'POST'])
 def manage_users(request):
     if not request.user.profile.is_admin:
@@ -144,7 +170,8 @@ def manage_users(request):
             'assigned_farm_ids': list(u.profile.assigned_farms.values_list('id', flat=True)) if hasattr(u, 'profile') else [],
             'assigned_regions': u.profile.assigned_regions if hasattr(u, 'profile') else [],
             'must_change_password': u.profile.must_change_password if hasattr(u, 'profile') else False,
-        } for u in users])
+            'app_roles': _app_roles_of(u),
+        } for u in users.prefetch_related('app_roles')])
 
     # POST — create user
     username = request.data.get('username', '').strip()
@@ -158,6 +185,8 @@ def manage_users(request):
 
     if User.objects.filter(username=username).exists():
         return Response({'error': 'Username already exists'}, status=400)
+    if role not in dict(ROLE_CHOICES):
+        return Response({'error': f'Unknown role: {role}'}, status=400)
     pw_err = _password_error(password)
     if pw_err:
         return Response({'error': pw_err}, status=400)
@@ -170,6 +199,10 @@ def manage_users(request):
     if assigned_farm_ids:
         profile.assigned_farms.set(assigned_farm_ids)
     profile.sync_farms_from_regions()
+    err = _save_app_roles(user, request.data)
+    if err:
+        user.delete()
+        return Response({'error': err}, status=400)
 
     return Response({'message': f'User {username} created', 'id': user.id}, status=201)
 
@@ -201,6 +234,11 @@ def manage_user_detail(request, user_id):
             user.profile.save(update_fields=['must_change_password'])
     user.save()
 
+    if request.data.get('role') and request.data['role'] not in dict(ROLE_CHOICES):
+        return Response({'error': f"Unknown role: {request.data['role']}"}, status=400)
+    err = _save_app_roles(user, request.data)
+    if err:
+        return Response({'error': err}, status=400)
     if hasattr(user, 'profile'):
         user.profile.role = request.data.get('role', user.profile.role)
         user.profile.phone = request.data.get('phone', user.profile.phone)
@@ -232,6 +270,7 @@ def _user_data(user):
         'assigned_farm_ids': list(profile.assigned_farms.values_list('id', flat=True)) if profile else [],
         'assigned_regions': profile.assigned_regions if profile else [],
         'must_change_password': bool(profile and profile.must_change_password),
+        'app_roles': _app_roles_of(user),
     }
 
 

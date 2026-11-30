@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import { Chip, Panel } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
 import { fmtDate } from '../utils/format';
 
 const TABS = [
@@ -17,6 +18,7 @@ const TABS = [
 ];
 
 export default function LayerTransactions() {
+  const { isAdmin } = useAuth();   // undoing a posted transaction is the owner's call
   const [tabKey, setTabKey] = useState('purchase');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -120,9 +122,9 @@ export default function LayerTransactions() {
                   <tr key={r.id} className={r.is_reversed ? 'row-reversed' : ''}>
                     {renderCells(r)}
                     <td className="cell-action">
-                      {canReverse(r)
+                      {canReverse(r) && isAdmin
                         ? <button className="btn btn-secondary btn-sm btn-danger-text" onClick={() => doReverse(r.id)}>Reverse</button>
-                        : <Chip tone="danger">Reversed</Chip>}
+                        : r.is_reversed ? <Chip tone="danger">Reversed</Chip> : null}
                     </td>
                   </tr>
                 ))}

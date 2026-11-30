@@ -6,9 +6,13 @@ import { Chip, Panel } from '../components/ui';
 import ConfirmModal from '../components/ConfirmModal';
 
 
-const ROLE_LABEL = { admin: 'Admin', supervisor: 'Supervisor', plant: 'Feed mill' };
-const ROLE_TONE = { admin: 'danger', supervisor: 'info', plant: 'warn' };
-export default function UserManagement() {
+const ROLE_LABEL = { admin: 'Admin', supervisor: 'Supervisor', plant: 'Feed mill', staff: 'App staff' };
+const ROLE_TONE = { admin: 'danger', supervisor: 'info', plant: 'warn', staff: undefined };
+const APP_LABEL = { layer: 'Layer Farm', chicken: 'Chicken Center' };
+
+/** Users and what they can open. `app` = a single-app build (e.g. 'layer'): the form shrinks to
+ *  Owner or Manager of that app; otherwise the Feeds role plus each other app's access. */
+export default function UserManagement({ app }) {
   const { isAdmin } = useAuth();
   const [users, setUsers] = useState([]);
   const [farms, setFarms] = useState([]);
@@ -22,12 +26,16 @@ export default function UserManagement() {
   const [copied, setCopied] = useState(false);
   const [form, setForm] = useState({
     username: '', password: '', first_name: '', last_name: '',
-    role: 'supervisor', phone: '', assigned_regions: [],
+    role: app ? 'staff' : 'supervisor', phone: '', assigned_regions: [], layer_role: app ? 'manager' : '',
   });
   const [newRegion, setNewRegion] = useState('');
   const [error, setError] = useState('');
 
   const load = async () => {
+    if (app) {                         // single-app build: no Feeds farms or regions
+      setUsers((await authAPI.listUsers()).data);
+      return;
+    }
     const [usersRes, farmsRes, regionsRes] = await Promise.all([
       authAPI.listUsers(), farmAPI.list(), authAPI.listRegions(),
     ]);
@@ -36,12 +44,12 @@ export default function UserManagement() {
     setRegions(regionsRes.data);
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isAdmin) return <div className="empty-state"><p>Admin access required.</p></div>;
 
   const resetForm = () => {
-    setForm({ username: '', password: '', first_name: '', last_name: '', role: 'supervisor', phone: '', assigned_regions: [] });
+    setForm({ username: '', password: '', first_name: '', last_name: '', role: app ? 'staff' : 'supervisor', phone: '', assigned_regions: [], layer_role: app ? 'manager' : '' });
     setEditingUser(null);
     setShowForm(false);
     setError('');
@@ -53,6 +61,7 @@ export default function UserManagement() {
     setForm({
       username: u.username, password: '', first_name: u.first_name, last_name: u.last_name,
       role: u.role, phone: u.phone, assigned_regions: u.assigned_regions || [],
+      layer_role: u.role === 'admin' ? '' : (u.app_roles?.layer || ''),
     });
     setEditingUser(u);
     setShowForm(true);
@@ -62,14 +71,16 @@ export default function UserManagement() {
     e.preventDefault();
     setError('');
     try {
+      const { layer_role, ...rest } = form;
+      const payload = { ...rest, app_roles: { layer: rest.role === 'admin' ? '' : layer_role } };
       if (editingUser) {
-        const data = { ...form };
+        const data = { ...payload };
         if (!data.password) delete data.password;
         await authAPI.updateUser(editingUser.id, data);
         if (form.password) setCredentials({ username: editingUser.username, password: form.password, reset: true });
       } else {
         if (!form.password) { setError('Set a password (or click Generate) — the user needs it to log in.'); return; }
-        await authAPI.createUser(form);
+        await authAPI.createUser(payload);
         setCredentials({ username: form.username, password: form.password, reset: false });
       }
       setCopied(false);
@@ -178,14 +189,37 @@ export default function UserManagement() {
               </div>
               <small className="farm-meta">{PASSWORD_HINT} They'll choose their own password at first login.</small>
             </div>
-            <div className="form-group">
-              <label>Role *</label>
-              <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
-                <option value="admin">Admin</option>
-                <option value="supervisor">Supervisor</option>
-                <option value="plant">Feed Plant</option>
-              </select>
-            </div>
+            {app ? (
+              <div className="form-group">
+                <label htmlFor="user-access">Access *</label>
+                <select id="user-access" value={form.role === 'admin' ? 'admin' : 'manager'}
+                        onChange={e => setForm({ ...form, role: e.target.value === 'admin' ? 'admin' : 'staff', layer_role: e.target.value === 'admin' ? '' : 'manager' })}>
+                  <option value="manager">Manager — daily entry, sales, money</option>
+                  <option value="admin">Owner (admin) — everything</option>
+                </select>
+              </div>
+            ) : (
+              <>
+                <div className="form-group">
+                  <label htmlFor="user-role">Role *</label>
+                  <select id="user-role" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
+                    <option value="admin">Admin</option>
+                    <option value="supervisor">Supervisor</option>
+                    <option value="plant">Feed Plant</option>
+                    <option value="staff">App staff (no Feeds)</option>
+                  </select>
+                </div>
+                {form.role !== 'admin' && (
+                  <div className="form-group">
+                    <label htmlFor="user-layer">Layer Farm access</label>
+                    <select id="user-layer" value={form.layer_role} onChange={e => setForm({ ...form, layer_role: e.target.value })}>
+                      <option value="">None</option>
+                      <option value="manager">Manager</option>
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
           </div>
           <div className="form-row">
             <div className="form-group">
@@ -202,7 +236,7 @@ export default function UserManagement() {
             </div>
           </div>
 
-          {form.role === 'supervisor' && (
+          {!app && form.role === 'supervisor' && (
             <div className="form-group">
               <label>Assigned Regions</label>
               <p className="form-hint">Every supervisor can open and enter data for every farm (to cover when someone is on leave).
@@ -262,7 +296,7 @@ export default function UserManagement() {
         <div className="table-wrapper">
           <table className="data-table cards-on-phone">
             <thead>
-              <tr><th>User</th><th>Role</th><th>Phone</th><th>Regions</th><th></th></tr>
+              <tr><th>User</th><th>Role</th><th>Phone</th>{!app && <th>Regions</th>}{!app && <th>Other apps</th>}<th></th></tr>
             </thead>
             <tbody>
               {users.map(u => (
@@ -271,14 +305,21 @@ export default function UserManagement() {
                     <strong>{[u.first_name, u.last_name].filter(Boolean).join(' ') || u.username}</strong> <span className="muted">{u.username}</span>
                     {u.must_change_password && <span className="cell-sub" title="Using a password set by an admin">temporary password</span>}
                   </td>
-                  <td data-label="Role"><Chip tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role] || u.role}</Chip></td>
+                  <td data-label="Role">{app
+                    ? <Chip tone={u.role === 'admin' ? 'danger' : 'info'}>{u.role === 'admin' ? 'Owner' : u.app_roles?.[app] === 'manager' ? 'Manager' : 'No access'}</Chip>
+                    : <Chip tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role] || u.role}</Chip>}</td>
                   <td data-label="Phone">{u.phone || '—'}</td>
-                  <td data-label="Regions">
+                  {!app && <td data-label="Regions">
                     {u.role === 'admin' ? <span className="muted">All regions</span>
                       : u.role === 'plant' ? <span className="muted">Feed only</span>
                         : (u.assigned_regions || []).length > 0 ? (u.assigned_regions || []).map(r => <Chip key={r}>{r}</Chip>)
                           : <span className="muted">None</span>}
-                  </td>
+                  </td>}
+                  {!app && <td data-label="Other apps">
+                    {u.role === 'admin' ? <span className="muted">All (owner)</span>
+                      : Object.entries(u.app_roles || {}).length ? Object.entries(u.app_roles).map(([a, r]) => <Chip key={a}>{APP_LABEL[a] || a}: {r}</Chip>)
+                        : <span className="muted">—</span>}
+                  </td>}
                   <td className="row-actions">
                     <button className="btn btn-secondary btn-sm" onClick={() => startEdit(u)}>Edit</button>
                     {u.role !== 'admin' && <button className="btn btn-secondary btn-sm" onClick={() => resetPassword(u)}>Reset password</button>}

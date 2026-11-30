@@ -7,7 +7,7 @@ test.beforeAll(() => reseed());
 test('admin signs in and lands on the layer farm', async ({ page }) => {
   await uiLogin(page, 'admin');
   await expect(page).toHaveURL(/\/layer$/);
-  await expect(page.getByRole('link', { name: 'Daily entry' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Daily entry' })).toBeVisible();
   await expect(page.getByText('Switch Business')).toHaveCount(0);
 });
 
@@ -24,11 +24,11 @@ test('signed-out visitors are sent to login', async ({ page }) => {
   }
 });
 
-test('a supervisor is told to ask the admin, and the API agrees', async ({ page, request }) => {
+test('a user with no Layer role is told to ask the owner, and the API agrees', async ({ page, request }) => {
   await uiLogin(page, 'sup_a');
-  await expect(page.getByText(/this app is for the farm's admin/)).toBeVisible();
+  await expect(page.getByText(/don't have access to the farm yet/)).toBeVisible();
   await page.goto('/layer/entry');
-  await expect(page.getByText(/this app is for the farm's admin/)).toBeVisible();
+  await expect(page.getByText(/don't have access to the farm yet/)).toBeVisible();
   const { access } = await apiLogin(request, 'sup_a');
   const r = await request.get(`${API}/layer/dashboard/`, { headers: { Authorization: `Bearer ${access}` } });
   expect(r.status()).toBe(403);

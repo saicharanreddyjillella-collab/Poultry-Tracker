@@ -1,4 +1,5 @@
-// Layer Farm build: admins land on the farm; anyone else gets a plain "ask the admin" page.
+// Layer Farm build: the owner and managers land on the farm (managers without owner pages);
+// anyone without a Layer role gets a plain "ask the owner" page.
 import { render, screen, waitFor } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
 import App from './App';
@@ -16,8 +17,8 @@ vi.mock('./api/client', async (orig) => {
   };
 });
 
-const as = (role, path) => {
-  me.current = { id: 1, username: role, role, first_name: role, assigned_farm_ids: [], must_change_password: false };
+const as = (role, path, app_roles = {}) => {
+  me.current = { id: 1, username: role, role, first_name: role, assigned_farm_ids: [], must_change_password: false, app_roles };
   localStorage.setItem('access_token', 't');
   localStorage.setItem('user', JSON.stringify(me.current));
   window.history.pushState({}, '', path);
@@ -34,14 +35,27 @@ test('admin opening the app lands on the layer farm, with no business switcher o
   expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
 });
 
-test.each(['/', '/layer', '/layer/entry', '/users'])('supervisor opening %s is told to ask the admin', async (path) => {
+test.each(['/', '/layer', '/layer/entry', '/users'])('a user with no Layer role opening %s is told to ask the owner', async (path) => {
   as('supervisor', path);
-  expect(await screen.findByText(/this app is for the farm's admin/)).toBeInTheDocument();
+  expect(await screen.findByText(/don't have access to the farm yet/)).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Daily entry' })).not.toBeInTheDocument();
 });
 
 test('an old Feeds address goes to the farm', async () => {
   as('admin', '/farms');
+  await screen.findByRole('link', { name: 'Daily entry' });
+  await waitFor(() => expect(window.location.pathname).toBe('/layer'));
+});
+
+test('a manager gets the farm without owner pages', async () => {
+  as('staff', '/', { layer: 'manager' });
+  expect(await screen.findByRole('link', { name: 'Daily entry' })).toBeInTheDocument();
+  await waitFor(() => expect(window.location.pathname).toBe('/layer'));
+  for (const name of ['Users', 'Settings', 'Day Close']) expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+});
+
+test.each(['/users', '/layer/settings', '/layer/day-close'])('a manager opening owner page %s goes to Today', async (path) => {
+  as('staff', path, { layer: 'manager' });
   await screen.findByRole('link', { name: 'Daily entry' });
   await waitFor(() => expect(window.location.pathname).toBe('/layer'));
 });

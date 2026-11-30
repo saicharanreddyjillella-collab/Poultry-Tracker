@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { inventoryAPI, accountingAPI, layerAPI, getErrorMessage } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { todayISO } from '../utils/dates';
 
 const BIZ = { business: 'layer' };
 const CASH_ACCS = [['CASH', 'Cash'], ['BANK', 'Bank'], ['UPI', 'UPI']];
 
 export default function LayerMasters() {
+  const { isAdmin } = useAuth();   // opening balances: owner only
   const [tab, setTab] = useState('Stock Items');   // BUG-033: was 'Items', which matched no section
   const [editItemId, setEditItemId] = useState(null);
   const [editPartyId, setEditPartyId] = useState(null);
@@ -91,7 +93,7 @@ export default function LayerMasters() {
       </div>
 
       <div className="filter-row"><span className="seg seg-wrap" role="group" aria-label="Section">
-        {['Stock Items', 'Stock Groups', 'Vendors & Traders', 'Opening Balances'].map(t => (
+        {['Stock Items', 'Stock Groups', 'Vendors & Traders', ...(isAdmin ? ['Opening Balances'] : [])].map(t => (
           <button key={t} type="button" className={`seg-btn ${tab === t ? 'on' : ''}`} aria-pressed={tab === t} onClick={() => { setTab(t); setError(''); setOk(''); }}>{t}</button>
         ))}
       </span></div>
@@ -99,7 +101,7 @@ export default function LayerMasters() {
       {error && <div className="error-msg">{error}</div>}
       {ok && <div className="alert-banner alert-banner-success">{ok}</div>}
 
-      {tab === 'Opening Balances' && (
+      {tab === 'Opening Balances' && isAdmin && (
         <form onSubmit={submitOpening} className="form-card" style={{ maxWidth: 520 }}>
           <h3>Record Opening Balance</h3>
           <p className="farm-meta" style={{ marginBottom: '0.75rem' }}>What was owed, and starting cash, when you began. +ve = owes us / cash in hand; −ve = we owe.</p>

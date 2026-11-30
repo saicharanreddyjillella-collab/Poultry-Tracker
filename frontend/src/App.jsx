@@ -39,25 +39,28 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-/** Signed in, but not an admin: the layer farm is admin-only for now. */
+/** Signed in, but with no role in the layer farm (the owner gives one on the Users page). */
 function NoAccess() {
   const { user, logout } = useAuth();
   return (
     <div className="page empty-state">
       <h1>{brand.layerName}</h1>
-      <p>{user?.username} — this app is for the farm's admin. Ask the admin for access.</p>
+      <p>{user?.username} — you don't have access to the farm yet. Ask the owner to give you access.</p>
       <button type="button" className="btn btn-secondary" onClick={logout}>Sign out</button>
     </div>
   );
 }
 
-function AdminRoute({ children }) {
-  const { user, isAdmin } = useAuth();
-  if (user && !isAdmin) return <Navigate to="/no-access" replace />;
+// The farm: its owner (admin) and anyone with a Layer role (manager). Owner-only pages pass ownerOnly.
+function LayerRoute({ children, ownerOnly }) {
+  const { user, isAdmin, appRole } = useAuth();
+  if (user && !appRole('layer')) return <Navigate to="/no-access" replace />;
+  if (user && ownerOnly && !isAdmin) return <Navigate to="/layer" replace />;
   return <ProtectedRoute>{children}</ProtectedRoute>;
 }
 
 function LayerShell({ children }) {
+  const { isAdmin } = useAuth();
   const groups = [
     { label: 'Farm', links: [
       { to: '/layer', label: 'Today', icon: 'today', end: true },
@@ -70,12 +73,12 @@ function LayerShell({ children }) {
       { to: '/layer/transactions', label: 'Transactions', icon: 'entry' },
       { to: '/layer/masters', label: 'Masters', icon: 'ledger' },
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
-      { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
-      { to: '/layer/settings', label: 'Settings', icon: 'settings' },
+      ...(isAdmin ? [                                   // owner only
+        { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
+        { to: '/layer/settings', label: 'Settings', icon: 'settings' },
+      ] : []),
     ] },
-    { label: 'Admin', links: [
-      { to: '/users', label: 'Users', icon: 'users' },
-    ] },
+    { label: 'Admin', links: isAdmin ? [{ to: '/users', label: 'Users', icon: 'users' }] : [] },
   ];
   // Phones: today, flocks, the daily entry in the middle, and sales/purchases.
   const bottom = [
@@ -89,9 +92,9 @@ function LayerShell({ children }) {
 
 function AppRoutes() {
   const location = useLocation();
-  const { user, isAdmin } = useAuth();
+  const { user, appRole } = useAuth();
   const path = location.pathname;
-  const plain = !user || !isAdmin || path === '/login' || path === '/setup' || path === '/no-access';
+  const plain = !user || !appRole('layer') || path === '/login' || path === '/setup' || path === '/no-access';
 
   const routes = (
         <ErrorBoundary resetKey={location.pathname}>
@@ -100,19 +103,19 @@ function AppRoutes() {
           <Route path="/setup" element={<Setup />} />
           <Route path="/no-access" element={<ProtectedRoute><NoAccess /></ProtectedRoute>} />
           <Route path="/change-password" element={<ProtectedRoute><ChangePassword /></ProtectedRoute>} />
-          <Route path="/users" element={<AdminRoute><UserManagement /></AdminRoute>} />
-          <Route path="/" element={<AdminRoute><Navigate to="/layer" replace /></AdminRoute>} />
-          <Route path="/layer" element={<AdminRoute><LayerDashboard /></AdminRoute>} />
-          <Route path="/layer/flocks" element={<AdminRoute><LayerFlocks /></AdminRoute>} />
-          <Route path="/layer/flocks/:id" element={<AdminRoute><LayerFlockDetail /></AdminRoute>} />
-          <Route path="/layer/new" element={<AdminRoute><LayerNewEntry /></AdminRoute>} />
-          <Route path="/layer/entry" element={<AdminRoute><LayerQuickEntry /></AdminRoute>} />
-          <Route path="/layer/settings" element={<AdminRoute><LayerSettings /></AdminRoute>} />
-          <Route path="/layer/feed" element={<AdminRoute><LayerFeedMill /></AdminRoute>} />
-          <Route path="/layer/transactions" element={<AdminRoute><LayerTransactions /></AdminRoute>} />
-          <Route path="/layer/masters" element={<AdminRoute><LayerMasters /></AdminRoute>} />
-          <Route path="/layer/reports" element={<AdminRoute><LayerReports /></AdminRoute>} />
-          <Route path="/layer/day-close" element={<AdminRoute><LayerDayClose /></AdminRoute>} />
+          <Route path="/users" element={<LayerRoute ownerOnly><UserManagement app="layer" /></LayerRoute>} />
+          <Route path="/" element={<LayerRoute><Navigate to="/layer" replace /></LayerRoute>} />
+          <Route path="/layer" element={<LayerRoute><LayerDashboard /></LayerRoute>} />
+          <Route path="/layer/flocks" element={<LayerRoute><LayerFlocks /></LayerRoute>} />
+          <Route path="/layer/flocks/:id" element={<LayerRoute><LayerFlockDetail /></LayerRoute>} />
+          <Route path="/layer/new" element={<LayerRoute><LayerNewEntry /></LayerRoute>} />
+          <Route path="/layer/entry" element={<LayerRoute><LayerQuickEntry /></LayerRoute>} />
+          <Route path="/layer/settings" element={<LayerRoute ownerOnly><LayerSettings /></LayerRoute>} />
+          <Route path="/layer/feed" element={<LayerRoute><LayerFeedMill /></LayerRoute>} />
+          <Route path="/layer/transactions" element={<LayerRoute><LayerTransactions /></LayerRoute>} />
+          <Route path="/layer/masters" element={<LayerRoute><LayerMasters /></LayerRoute>} />
+          <Route path="/layer/reports" element={<LayerRoute><LayerReports /></LayerRoute>} />
+          <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </ErrorBoundary>
