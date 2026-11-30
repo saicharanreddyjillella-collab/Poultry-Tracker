@@ -1304,7 +1304,9 @@ class Document(SoftDeleteModel):
 class AuditLog(models.Model):
     """Who changed what, when — recorded automatically for money-affecting
     records (see core/audit.py). Rows are append-only; never edited."""
-    ACTION_CHOICES = [('create', 'Create'), ('update', 'Update'), ('delete', 'Delete'), ('restore', 'Restore')]
+    ACTION_CHOICES = [('create', 'Create'), ('update', 'Update'), ('delete', 'Delete'), ('restore', 'Restore'),
+                      ('reverse', 'Reverse')]
+    APP_CHOICES = [('feeds', 'Feeds'), ('layer', 'Layer Farm'), ('chicken', 'Chicken Center'), ('books', 'Shared books')]
 
     timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
@@ -1312,6 +1314,8 @@ class AuditLog(models.Model):
     actor_username = models.CharField(max_length=150, blank=True,
                                       help_text="Kept even if the user is later deleted")
     action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    app = models.CharField(max_length=10, choices=APP_CHOICES, default='feeds', db_index=True,
+                           help_text="Which app's activity this is")
     model = models.CharField(max_length=60, db_index=True)
     object_id = models.CharField(max_length=40, db_index=True)
     object_repr = models.CharField(max_length=200, blank=True)

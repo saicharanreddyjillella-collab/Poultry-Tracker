@@ -13,7 +13,7 @@ inventory — passing the voucher to link them.
 from decimal import Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
-from ..models import Account, Voucher, Entry, AuditLog, BookLock
+from ..models import Account, Voucher, Entry, BookLock
 
 
 def D(v):
@@ -79,13 +79,7 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
     for acc, party, debit, credit in resolved:
         Entry.objects.create(voucher=voucher, account=acc, party=party,
                              debit=debit, credit=credit)
-
-    if user:
-        AuditLog.objects.create(
-            user=user, action='CREATE', object_type='Voucher',
-            object_id=str(voucher.id),
-            detail={'type': vtype, 'amount': str(total_debit), 'narration': narration},
-        )
+    # Audit: the voucher's create is recorded by the shared trail (core/audit.py).
     return voucher
 
 
@@ -110,13 +104,10 @@ def reverse_voucher(voucher, user=None):
                              debit=e.credit, credit=e.debit)  # swapped
 
     voucher.is_reversed = True
+    voucher._audit_skip = True                 # recorded as one 'reverse' row below, not as an edit
     voucher.save(update_fields=['is_reversed'])
-
-    if user:
-        AuditLog.objects.create(
-            user=user, action='REVERSE', object_type='Voucher',
-            object_id=str(voucher.id), detail={'reversal_id': rev.id},
-        )
+    from core.audit import record
+    record('reverse', voucher, {'reversal_id': rev.id, 'narration': voucher.narration}, user=user)
     return rev
 
 

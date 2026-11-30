@@ -395,3 +395,4 @@ a.alert-farm:hover { color: var(--primary); }
 .shed-alloc-row label { flex: 1; margin: 0; }
 .shed-alloc-row input { width: 120px; }
 .rule-switch { font-size: 0.9375rem; font-weight: 600; }
+.change-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.8125rem; }

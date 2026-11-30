@@ -1191,3 +1191,28 @@ settings admin-only; plant user = feed only.
 - Tests: core/tests/test_app_roles.py (20); e2e layer-roles.spec (5); e2e seed
   adds a Layer manager (meena). Backend, vitest 63, e2e 158 green.
 - Bugs found: none.
+
+### Layer Phase 1 · step 3 — One audit trail (C3, shared core)  ✅ DONE
+- The shared AuditLog now covers every app: each row says its app (feeds,
+  layer, chicken, or books), who did it, and before → after. Layer Farm, Chicken
+  Center, accounting and inventory records are recorded automatically (line
+  items inside a parent are left out); Feeds keeps its list as before.
+- The accounting app's own log was merged in (migration copies every row with
+  its business and time, then drops the old table). Voucher reversal is one
+  "reverse" row; day close is recorded through the same trail.
+- A layer setting is recorded under Layer, in plain words ("Track flocks by
+  shed: on").
+- API /api/audit-log/: owner only; filters app, date / date_from / date_to
+  (India dates), person, kind, words; rows carry a plain label, the person's
+  name and plain field names.
+- New owner page Layer → Activity: today / 7 / 30 days, filter by person and
+  kind, tap a row for before → after. The Activity page is shared — any app
+  can show its own trail.
+- Bugs found:
+  - Audit signals fired for migrations' historical models, so a migration
+    adding an audit column broke test-database set-up. Historical models are
+    now skipped (they aren't user activity).
+  - A serializer field named `field_names` clashed with DRF's own method;
+    renamed `field_labels`.
+- Tests: core/tests/test_shared_audit.py (8, including the merge migration);
+  e2e layer-activity.spec (3). Backend, vitest 63, e2e 161 green.
