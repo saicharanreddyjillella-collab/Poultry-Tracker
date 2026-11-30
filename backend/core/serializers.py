@@ -493,12 +493,51 @@ class DocumentSerializer(serializers.ModelSerializer):
         return data
 
 
+AUDIT_LABELS = {
+    'DailyEntry': 'Daily entry', 'LayerFlock': 'Flock', 'LayerFarm': 'Farm', 'FlockShed': 'Birds in a shed',
+    'ShedTransfer': 'Birds moved', 'FlockCost': 'Flock cost', 'FeedBatch': 'Feed batch', 'FeedToFlock': 'Feed to flock',
+    'Application': 'Medicine / vaccine', 'EggSale': 'Egg sale', 'Collection': 'Money received', 'Payment': 'Payment',
+    'Expense': 'Expense', 'Purchase': 'Purchase', 'Voucher': 'Voucher', 'Party': 'Party', 'BookLock': 'Day close',
+    'Item': 'Stock item', 'StockGroup': 'Stock group', 'Account': 'Account', 'AppSetting': 'Setting',
+    'ChangeRequest': 'Change request', 'BillPayment': 'Bill payment', 'FeedType': 'Feed type',
+}
+_APP_LABELS = {'feeds': ('core',), 'layer': ('layer_farm',), 'chicken': ('chicken_center',),
+               'books': ('accounting', 'inventory')}
+
+
+def _field_names(app, model):
+    """{field: its plain name} for the model an audit row is about (empty when unknown)."""
+    from django.apps import apps as django_apps
+    for label in _APP_LABELS.get(app, ()) + ('accounting', 'inventory', 'core'):
+        try:
+            m = django_apps.get_model(label, model)
+        except LookupError:
+            continue
+        return {f.name: str(f.verbose_name).capitalize() for f in m._meta.concrete_fields}
+    return {}
+
+
 class AuditLogSerializer(serializers.ModelSerializer):
+    actor_name = serializers.SerializerMethodField()
+    label = serializers.SerializerMethodField()
+    field_labels = serializers.SerializerMethodField()
+
     class Meta:
         model = AuditLog
-        fields = ['id', 'timestamp', 'actor', 'actor_username', 'action',
-                  'model', 'object_id', 'object_repr', 'changes']
+        fields = ['id', 'timestamp', 'actor', 'actor_username', 'actor_name', 'action', 'app',
+                  'model', 'label', 'object_id', 'object_repr', 'changes', 'field_labels']
         read_only_fields = fields
+
+    def get_actor_name(self, obj):
+        u = obj.actor
+        return (u.get_full_name() or u.username) if u else (obj.actor_username or 'system')
+
+    def get_label(self, obj):
+        return AUDIT_LABELS.get(obj.model, obj.model)
+
+    def get_field_labels(self, obj):
+        keys = set(obj.changes) if isinstance(obj.changes, dict) else set()
+        return {k: v for k, v in _field_names(obj.app, obj.model).items() if k in keys}
 
 
 class FeedTypeSerializer(serializers.ModelSerializer):

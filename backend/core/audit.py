@@ -1,8 +1,12 @@
-"""Automatic audit trail for money-affecting records.
+"""One audit trail for every app (shared core): who created, changed, deleted, reversed or
+locked what, with before and after values.
 
-Wired via signals in CoreConfig.ready(). Records create/update/delete with the
-acting user (resolved from the current request — DRF sets request.user during
-the view, which is before the save signals fire) and a field-level diff.
+Wired via signals in CoreConfig.ready(). Records create/update/delete with the acting user
+(resolved from the current request — DRF sets request.user during the view, before the save
+signals fire) and a field-level diff. Each row carries the app it belongs to ('feeds',
+'layer', 'chicken', or 'books' for shared books not tied to one business), so each app's
+owner sees their own activity. Code that does something a save can't express (reversing a
+voucher) calls record() directly and marks the instance `_audit_skip` for that save.
 """
 from decimal import Decimal
 import datetime
@@ -13,14 +17,22 @@ from django.dispatch import receiver
 
 from .middleware import get_current_request
 
-# Models whose changes are audited. Keep this to records that affect money or
-# settlement inputs; high-volume telemetry is deliberately excluded.
+# Feeds (app label 'core'): models whose changes are audited. Keep this to records that affect
+# money or settlement inputs; high-volume telemetry is deliberately excluded.
 AUDITED_MODELS = (
     'Farm', 'Flock', 'Sale', 'DailyEntry', 'Medication',
     'FeedOrder', 'FeedTransfer', 'Bill', 'BillConfig', 'Document',
     'BillVersion', 'FeedStockCount', 'FeatureSetting', 'AppSetting', 'ChangeRequest', 'BillPayment',
     'FeedType', 'DailyEntryFeed',
 )
+
+# Other apps: every model is audited except line items that only make sense inside their parent
+# (the parent's own row records the change).
+APP_OF_LABEL = {'core': 'feeds', 'layer_farm': 'layer', 'chicken_center': 'chicken',
+                'accounting': None, 'inventory': None}          # None → from the record's business
+NOT_AUDITED = {('accounting', 'Entry'), ('accounting', 'AuditLog'), ('inventory', 'StockMovement'),
+               ('inventory', 'Unit'), ('layer_farm', 'FeedBatchInput'), ('layer_farm', 'Allocation')}
+BUSINESS_APP = {'layer': 'layer', 'chicken_center': 'chicken', 'feeds': 'feeds'}
 
 # Fields never worth diffing.
 SKIP_FIELDS = {'created_at', 'updated_at', 'generated_at', 'uploaded_at'}
@@ -58,22 +70,51 @@ def _actor():
     return None
 
 
-def _record(action, instance, changes):
+def app_of(instance):
+    if instance.__class__.__name__ == 'AppSetting':            # each setting belongs to one app's Settings page
+        from .app_settings import SETTINGS, app_of as setting_app
+        return setting_app(instance.key) if instance.key in SETTINGS else 'feeds'
+    label = instance._meta.app_label
+    app = APP_OF_LABEL.get(label, label)
+    if app is None:
+        app = BUSINESS_APP.get(getattr(instance, 'business', None), 'books')
+    return app
+
+
+def record(action, instance, changes, user=None):
+    """Write one audit row. Called by the signals below, and directly for actions a save
+    can't describe (e.g. 'reverse')."""
     from .models import AuditLog
-    user = _actor()
+    user = user or _actor()
+    name = str(instance)[:200]
+    if instance.__class__.__name__ == 'AppSetting':             # "Track flocks by shed: on", not the key
+        from .app_settings import SETTINGS
+        spec = SETTINGS.get(instance.key)
+        if spec:
+            v = instance.value
+            name = f"{spec['name']}: {('on' if v else 'off') if isinstance(v, bool) else v}"
     AuditLog.objects.create(
         actor=user,
         actor_username=getattr(user, 'username', '') or '',
         action=action,
+        app=app_of(instance),
         model=instance.__class__.__name__,
         object_id=str(instance.pk),
-        object_repr=str(instance)[:200],
+        object_repr=name,
         changes=changes,
     )
 
 
+_record = record
+
+
 def _is_audited(sender):
-    return sender.__name__ in AUDITED_MODELS and sender._meta.app_label == 'core'
+    if sender.__module__ == '__fake__':          # migrations' historical models: not user activity
+        return False
+    label = sender._meta.app_label
+    if label == 'core':
+        return sender.__name__ in AUDITED_MODELS
+    return label in APP_OF_LABEL and (label, sender.__name__) not in NOT_AUDITED
 
 
 @receiver(pre_save)
@@ -89,7 +130,7 @@ def _capture_before(sender, instance, **kwargs):
 
 @receiver(post_save)
 def _on_save(sender, instance, created, **kwargs):
-    if not _is_audited(sender):
+    if not _is_audited(sender) or getattr(instance, '_audit_skip', False):
         return
     after = snapshot(instance)
     if created:

@@ -7,7 +7,7 @@ class BookLock(models.Model):
     """Freezes the books up to and including closed_through for a business.
     No voucher may be posted or reversed with a date <= closed_through.
     One row per business; an admin moves the date forward to close more days,
-    or back to re-open (both logged in AuditLog)."""
+    or back to re-open (both logged in the shared audit trail, core/audit.py)."""
     business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, unique=True)
     closed_through = models.DateField(null=True, blank=True,
                                       help_text="Books are locked on/before this date")

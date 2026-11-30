@@ -405,3 +405,8 @@ export const featureAPI = {
   set: (key, enabled) => API.patch(`/settings/features/${key}/`, { enabled }),
   health: () => API.get('/settings/health/'),
 };
+
+// ─── Shared audit trail (owner only): who created, changed, deleted or reversed what ───
+export const auditAPI = {
+  list: (params) => API.get('/audit-log/', { params }),
+};

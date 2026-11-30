@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Account, Party, Voucher, Entry, AuditLog
+from .models import Account, Party, Voucher, Entry
 
 
 class EntryInline(admin.TabularInline):
@@ -29,7 +29,3 @@ class VoucherAdmin(admin.ModelAdmin):
     inlines = [EntryInline]
 
 
-@admin.register(AuditLog)
-class AuditLogAdmin(admin.ModelAdmin):
-    list_display = ('timestamp', 'user', 'action', 'object_type', 'object_id')
-    list_filter = ('action', 'object_type')

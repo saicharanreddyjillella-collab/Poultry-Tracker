@@ -37,6 +37,7 @@ import LayerFlockDetail from './pages/LayerFlockDetail';
 import LayerNewEntry from './pages/LayerNewEntry';
 import LayerQuickEntry from './pages/LayerQuickEntry';
 import LayerSettings from './pages/LayerSettings';
+import Activity from './pages/Activity';
 import LayerFeedMill from './pages/LayerFeedMill';
 import LayerTransactions from './pages/LayerTransactions';
 import LayerMasters from './pages/LayerMasters';
@@ -185,6 +186,7 @@ function LayerShell({ children }) {
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
       ...(isAdmin ? [                                   // owner only
         { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
+        { to: '/layer/activity', label: 'Activity', icon: 'reports' },
         { to: '/layer/settings', label: 'Settings', icon: 'settings' },
         { to: '/', label: 'Switch Business', icon: 'switch', end: true },
       ] : []),
@@ -275,6 +277,7 @@ function AppRoutes() {
           <Route path="/layer/new" element={<LayerRoute><LayerNewEntry /></LayerRoute>} />
           <Route path="/layer/entry" element={<LayerRoute><LayerQuickEntry /></LayerRoute>} />
           <Route path="/layer/settings" element={<LayerRoute ownerOnly><LayerSettings /></LayerRoute>} />
+          <Route path="/layer/activity" element={<LayerRoute ownerOnly><Activity app="layer" /></LayerRoute>} />
           <Route path="/layer/feed" element={<LayerRoute><LayerFeedMill /></LayerRoute>} />
           <Route path="/layer/transactions" element={<LayerRoute><LayerTransactions /></LayerRoute>} />
           <Route path="/layer/masters" element={<LayerRoute><LayerMasters /></LayerRoute>} />

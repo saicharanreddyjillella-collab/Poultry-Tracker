@@ -150,7 +150,7 @@ def outstanding_view(request):
 def book_lock(request):
     """GET: current lock date for a business (?business=). POST (admin only):
     set closed_through to lock, or null/empty to re-open. Logged."""
-    from .models import BookLock, AuditLog
+    from .models import BookLock
     biz = request.query_params.get('business') or request.data.get('business') or 'chicken_center'
 
     if request.method == 'GET':
@@ -163,14 +163,9 @@ def book_lock(request):
 
     closed_through = request.data.get('closed_through') or None
     row, _ = BookLock.objects.get_or_create(business=biz)
-    prev = row.closed_through
     row.closed_through = closed_through
     row.updated_by = request.user
-    row.save()
-    AuditLog.objects.create(
-        user=request.user, action='EDIT', object_type='BookLock', object_id=biz,
-        detail={'from': str(prev), 'to': str(closed_through)},
-    )
+    row.save()                                  # the shared audit trail records the change (core/audit.py)
     return Response({'business': biz, 'closed_through': row.closed_through})
 
 
