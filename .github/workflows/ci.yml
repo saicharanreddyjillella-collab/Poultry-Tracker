@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, release/feeds-only]
+    branches: [main, release/feeds-only, release/layer]
   pull_request:
-    branches: [main, release/feeds-only]
+    branches: [main, release/feeds-only, release/layer]
 
 jobs:
   backend:

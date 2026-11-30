@@ -1,5 +1,11 @@
 # 🐔 PoultryTrack — Poultry Integration Tracking Software
 
+> **This branch is `release/layer` — the Layer Farm build.** It is `main` stripped to the
+> Layer Farm app (eggs, flocks, feed mill, sales and accounts). Feeds lives on
+> `release/feeds-only`; the full multi-business code stays on `main`. Changes are made on
+> `main` first and cherry-picked here.
+
+
 ![CI](https://github.com/saicharanreddyjillella-collab/Poultry-Tracker/actions/workflows/ci.yml/badge.svg)
 
 A full-stack web application for tracking daily mortality, feed consumption, and flock performance across multiple poultry farms.
@@ -133,7 +139,7 @@ passes these through from your deploy `.env`.
 
 ## Continuous Integration
 
-Every push and pull request to `main` or `release/feeds-only` runs
+Every push and pull request to `main`, `release/feeds-only` or `release/layer` runs
 `.github/workflows/ci.yml`: Django system check, migration-sync check, and the
 full pytest suite against **PostgreSQL 16** (matching production), plus the
 Vite frontend build. Keep CI green before merging or building an image.
@@ -153,7 +159,7 @@ Same images as the server (DEBUG=False, Postgres 16, gunicorn, nginx), plain
 http on **http://localhost:8080**. Needs Docker Desktop running.
 
 ```bash
-git checkout release/feeds-only     # or main
+git checkout release/layer          # Layer Farm build (or release/feeds-only, or main)
 bash deploy/local.sh up             # build + start; first run creates .env.local
 bash deploy/local.sh status         # containers + health
 bash deploy/local.sh logs           # follow backend logs

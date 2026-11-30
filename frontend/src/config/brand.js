@@ -51,7 +51,7 @@ export const brand = {
   primaryColor: pick('VITE_BRAND_PRIMARY_COLOR', ''),
 
   // Browser tab title + PWA name.
-  appTitle: pick('VITE_BRAND_APP_TITLE', pick('VITE_BRAND_FEEDS_NAME', 'Sai Ram Feeds')),
+  appTitle: pick('VITE_BRAND_APP_TITLE', pick('VITE_BRAND_LAYER_NAME', 'Sai Ram Layer Farm')),   // Layer Farm build
   faviconUrl: pick('VITE_BRAND_FAVICON_URL', ''),
 };
 

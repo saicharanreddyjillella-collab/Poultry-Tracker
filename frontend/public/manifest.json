@@ -1,7 +1,7 @@
 {
-  "name": "Sai Ram Feeds",
-  "short_name": "SaiRam Feeds",
-  "description": "Poultry Integration Tracking Software",
+  "name": "Sai Ram Layer Farm",
+  "short_name": "SaiRam Layers",
+  "description": "Layer farm: eggs, flocks, feed and accounts",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f5f3f0",

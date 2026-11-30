@@ -21,7 +21,7 @@ function LogoMark({ name, logo }) {
  *
  * groups: [{ label, links: [{ to, label, icon, end }] }]  (already filtered for the user's role)
  */
-export default function AppShell({ brandName, logo, home, groups, showSearch, showAlerts, bottomNav = [], children }) {
+export default function AppShell({ brandName, logo, home, groups, showSearch, showAlerts, bottomNav = [], showSettings = true, children }) {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -65,7 +65,7 @@ export default function AppShell({ brandName, logo, home, groups, showSearch, sh
             </span>
           </button>
           <div className="nav-dropdown">
-            {isAdmin && <Link to="/settings" className="nav-dropdown-item" onClick={close}><Icon name="settings" size={16} />Settings</Link>}
+            {isAdmin && showSettings && <Link to="/settings" className="nav-dropdown-item" onClick={close}><Icon name="settings" size={16} />Settings</Link>}
             <Link to="/change-password" className="nav-dropdown-item" onClick={close}><Icon name="key" size={16} />Change Password</Link>
             <button type="button" className="nav-dropdown-item nav-dropdown-logout" onClick={handleLogout}><Icon name="logout" size={16} />Logout</button>
           </div>

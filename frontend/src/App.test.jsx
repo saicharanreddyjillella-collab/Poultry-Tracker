@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import App from './App';
 
-vi.mock('./pages/FarmsList', () => ({
-  default: () => { throw new Error('FarmsList exploded'); },
+vi.mock('./pages/LayerFlocks', () => ({
+  default: () => { throw new Error('LayerFlocks exploded'); },
 }));
 vi.mock('./utils/errorReporting', () => ({ reportClientError: vi.fn() }));
 vi.mock('./api/client', async (importOriginal) => {
@@ -22,13 +22,13 @@ test('a crashing page shows the recovery panel while the navbar stays usable', a
   vi.spyOn(console, 'error').mockImplementation(() => {});
   localStorage.setItem('access_token', 't');
   localStorage.setItem('user', JSON.stringify({ id: 1, username: 'admin', role: 'admin' }));
-  window.history.pushState({}, '', '/farms');
+  window.history.pushState({}, '', '/layer/flocks');
 
   render(<App />);
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on this page');
   // shell still there: nav links work for getting away from the broken page
-  expect(screen.getAllByRole('link', { name: /Farms/ }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole('link', { name: /Flocks/ }).length).toBeGreaterThan(0);
   const { reportClientError } = await import('./utils/errorReporting');
   expect(reportClientError).toHaveBeenCalled();
 });
