@@ -4,6 +4,7 @@ import { layerAPI, getErrorMessage } from '../api/client';
 import { todayISO } from '../utils/dates';
 import { Panel, StatTile } from '../components/ui';
 import { fmtDate } from '../utils/format';
+import useLayerRules from '../utils/useLayerRules';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 export default function LayerFlockDetail() {
@@ -12,18 +13,45 @@ export default function LayerFlockDetail() {
   const [costs, setCosts] = useState([]);
   const [entries, setEntries] = useState([]);
   const [showDaily, setShowDaily] = useState(false);
-  const [daily, setDaily] = useState({ date: todayISO(), eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+  const [daily, setDaily] = useState({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+  const [flock, setFlock] = useState(null);
+  const [farmSheds, setFarmSheds] = useState([]);
+  const [moves, setMoves] = useState([]);
+  const [move, setMove] = useState({ from_shed: '', to_shed: '', birds: '', date: todayISO() });
+  const [prodShed, setProdShed] = useState('');
+  const [msg, setMsg] = useState('');
+  const rules = useLayerRules();
+  const bySheds = !!rules?.layer_track_by_shed;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   const [prod, setProd] = useState(null);
   const load = () => {
-    Promise.all([layerAPI.flockSummary(id), layerAPI.flockCosts(id), layerAPI.dailyEntries({ flock: id }), layerAPI.flockProduction(id)])
-      .then(([s, c, e, p]) => { setSummary(s.data); setCosts(c.data); setEntries(e.data); setProd(p.data); setLoading(false); })
+    Promise.all([layerAPI.flockSummary(id), layerAPI.flockCosts(id), layerAPI.dailyEntries({ flock: id }), layerAPI.flockProduction(id, prodShed),
+      layerAPI.flock(id), layerAPI.sheds(), layerAPI.shedTransfers(id)])
+      .then(([s, c, e, p, f, sh, mv]) => {
+        setSummary(s.data); setCosts(c.data); setEntries(e.data); setProd(p.data);
+        setFlock(f.data); setFarmSheds(sh.data.filter(x => x.farm === f.data.farm && x.active)); setMoves(mv.data);
+        setLoading(false);
+      })
       .catch(() => setLoading(false));
   };
-  useEffect(load, [id]);
+  useEffect(load, [id, prodShed]);
+
+  const errText = (err) => {
+    const d = err.response?.data;
+    return d && typeof d === 'object' && !d.detail ? Object.values(d).flat().join(' ') : getErrorMessage(err);
+  };
+  const submitMove = async (e) => {
+    e.preventDefault(); setError(''); setMsg('');
+    try {
+      await layerAPI.moveBirds({ flock: id, ...move, birds: parseInt(move.birds) || 0 });
+      setMsg(`Moved ${move.birds} birds.`);
+      setMove({ from_shed: '', to_shed: '', birds: '', date: todayISO() });
+      load();
+    } catch (err) { setError(errText(err)); }
+  };
 
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '0';
 
@@ -31,15 +59,15 @@ export default function LayerFlockDetail() {
     e.preventDefault(); setError('');
     try {
       await layerAPI.createDailyEntry({
-        flock: id, date: daily.date,
+        flock: id, date: daily.date, ...(daily.shed ? { shed: Number(daily.shed) } : {}),
         eggs: parseInt(daily.eggs) || 0, broken: parseInt(daily.broken) || 0,
         feed_kg: parseFloat(daily.feed_kg) || 0,
         mortality: parseInt(daily.mortality) || 0, culls: parseInt(daily.culls) || 0,
       });
       setShowDaily(false);
-      setDaily({ date: todayISO(), eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+      setDaily({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
       load();
-    } catch (err) { setError(getErrorMessage(err)); }
+    } catch (err) { setError(errText(err)); }
   };
 
   if (loading) return <p className="muted page">Loading…</p>;
@@ -47,6 +75,8 @@ export default function LayerFlockDetail() {
 
   const s = summary;
   const profit = s.net_position >= 0;
+  const flockSheds = bySheds ? (flock?.sheds || []) : [];
+  const split = flockSheds.length > 1;
 
   return (
     <div className="page">
@@ -61,12 +91,20 @@ export default function LayerFlockDetail() {
       </div>
 
       {error && <div className="error-msg" role="alert">{error}</div>}
+      {msg && <div className="alert-banner alert-banner-success" role="status">{msg}</div>}
 
       {showDaily && (
         <Panel title="Daily entry">
           <form onSubmit={submitDaily} className="panel-body">
             <div className="form-row">
               <div className="form-group"><label>Date *</label><input type="date" value={daily.date} max={todayISO()} onChange={e => setDaily({ ...daily, date: e.target.value })} required /></div>
+              {split && (
+                <div className="form-group"><label htmlFor="daily-shed">Shed *</label>
+                  <select id="daily-shed" value={daily.shed} required onChange={e => setDaily({ ...daily, shed: e.target.value })}>
+                    <option value="">Pick…</option>
+                    {flockSheds.filter(x => x.live_birds > 0).map(x => <option key={x.shed} value={x.shed}>{x.name} ({x.live_birds.toLocaleString('en-IN')})</option>)}
+                  </select></div>
+              )}
               <div className="form-group"><label>Eggs laid</label><input type="text" inputMode="numeric" value={daily.eggs} onChange={e => setDaily({ ...daily, eggs: e.target.value })} /></div>
               <div className="form-group"><label>Broken</label><input type="text" inputMode="numeric" value={daily.broken} onChange={e => setDaily({ ...daily, broken: e.target.value })} /></div>
             </div>
@@ -95,7 +133,52 @@ export default function LayerFlockDetail() {
         <StatTile label="Net position" value={`₹${fmt(s.net_position)}`} tone={profit ? 'ok' : 'danger'} />
       </div>
 
-      <Panel title="Production">
+      {flockSheds.length > 0 && (
+        <Panel title="Sheds" actions={<span className="muted small">{flockSheds.length} shed{flockSheds.length === 1 ? '' : 's'}</span>}>
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead><tr><th>Shed</th><th className="r">Placed</th><th className="r">Live now</th></tr></thead>
+              <tbody>
+                {flockSheds.map(x => (
+                  <tr key={x.shed}>
+                    <td className="cell-main"><span className="cell-title">{x.name}</span></td>
+                    <td data-label="Placed" className="r num">{fmt(x.placed)}</td>
+                    <td data-label="Live now" className="r num"><strong>{fmt(x.live_birds)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {s.status === 'ACTIVE' && farmSheds.length > 1 && (
+            <form className="inline-form" onSubmit={submitMove} aria-label="Move birds">
+              <div className="form-group"><label htmlFor="mv-from">Move from</label>
+                <select id="mv-from" value={move.from_shed} required onChange={e => setMove({ ...move, from_shed: e.target.value })}>
+                  <option value="">Shed…</option>
+                  {flockSheds.filter(x => x.live_birds > 0).map(x => <option key={x.shed} value={x.shed}>{x.name}</option>)}
+                </select></div>
+              <div className="form-group"><label htmlFor="mv-to">To</label>
+                <select id="mv-to" value={move.to_shed} required onChange={e => setMove({ ...move, to_shed: e.target.value })}>
+                  <option value="">Shed…</option>
+                  {farmSheds.filter(x => String(x.id) !== String(move.from_shed)).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select></div>
+              <div className="form-group"><label htmlFor="mv-birds">Birds</label>
+                <input id="mv-birds" inputMode="numeric" value={move.birds} required onChange={e => setMove({ ...move, birds: e.target.value })} /></div>
+              <div className="form-group"><label htmlFor="mv-date">Date</label>
+                <input id="mv-date" type="date" value={move.date} max={todayISO()} required onChange={e => setMove({ ...move, date: e.target.value })} /></div>
+              <button type="submit" className="btn btn-secondary">Move birds</button>
+            </form>
+          )}
+          {moves.length > 0 && (
+            <p className="panel-foot">Moves: {moves.map(m => `${fmtDate(m.date)} ${m.birds.toLocaleString('en-IN')} ${m.from_name} → ${m.to_name}`).join(' · ')}</p>
+          )}
+        </Panel>
+      )}
+
+      <Panel title="Production" actions={split && (
+        <select className="filter-select" aria-label="Shed" value={prodShed} onChange={e => setProdShed(e.target.value)}>
+          <option value="">Whole flock</option>
+          {flockSheds.map(x => <option key={x.shed} value={x.shed}>{x.name}</option>)}
+        </select>)}>
         {prod && prod.rows.length ? (
           <>
             <div className="panel-body">

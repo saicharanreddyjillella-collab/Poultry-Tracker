@@ -208,8 +208,8 @@ export const feedTypeAPI = {
 };
 
 export const rulesAPI = {
-  list: () => API.get('/settings/rules/'),
-  save: (values) => API.put('/settings/rules/', values),
+  list: (app) => API.get('/settings/rules/', { params: app ? { app } : undefined }),
+  save: (values, app) => API.put('/settings/rules/', values, { params: app ? { app } : undefined }),
 };
 
 export const dashboardAPI = {
@@ -326,7 +326,14 @@ export const layerAPI = {
   createFlock: (data) => API.post('/layer/flocks/', data),
   flockSummary: (id) => API.get(`/layer/flocks/${id}/summary/`),
   flockCosts: (id) => API.get(`/layer/flocks/${id}/costs/`),
-  flockProduction: (id) => API.get(`/layer/flocks/${id}/production/`),
+  flockProduction: (id, shed) => API.get(`/layer/flocks/${id}/production/`, { params: shed ? { shed } : undefined }),
+  flock: (id) => API.get(`/layer/flocks/${id}/`),
+  sheds: () => API.get('/layer/sheds/'),
+  createShed: (data) => API.post('/layer/sheds/', data),
+  updateShed: (id, data) => API.patch(`/layer/sheds/${id}/`, data),
+  removeShed: (id) => API.delete(`/layer/sheds/${id}/`),
+  shedTransfers: (flock) => API.get('/layer/shed-transfers/', { params: { flock } }),
+  moveBirds: (data) => API.post('/layer/shed-transfers/', data),
   feedStock: () => API.get('/layer/feed-stock/'),
   dashboard: () => API.get('/layer/dashboard/'),
   dailyEntries: (params) => API.get('/layer/daily-entries/', { params }),

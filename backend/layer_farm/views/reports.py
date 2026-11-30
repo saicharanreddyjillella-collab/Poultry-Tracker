@@ -49,40 +49,62 @@ def dashboard(request):
     from django.db.models import Sum
     from django.utils import timezone
     from ..models import DailyEntry
+    from ..models import Shed
+    from ..serializers import by_shed
     today = timezone.localdate()
-    flocks = list(LayerFlock.objects.select_related('farm').all())
-    latest = {}
-    for e in DailyEntry.objects.filter(flock__in=flocks).select_related('created_by').order_by('flock_id', '-date'):
+    split_on = by_shed()
+    flocks = list(LayerFlock.objects.select_related('farm').prefetch_related('placements', 'shed_transfers').all())
+    latest, todays = {}, {}
+    for e in DailyEntry.objects.filter(flock__in=flocks).select_related('created_by').order_by('flock_id', '-date', '-id'):
         latest.setdefault(e.flock_id, e)
+        if e.date == today:
+            todays.setdefault(e.flock_id, []).append(e)
+    shed_names = dict(Shed.objects.values_list('id', 'name'))
+    who = lambda e: (e.created_by.get_full_name() or e.created_by.username) if e and e.created_by else None
     rows = []
     tot_cost = tot_rev = Decimal('0')
     tot_birds = eggs_today = due = done = 0
     for f in flocks:
         last = latest.get(f.id)
         live = f.live_birds
-        entry_today = bool(last and last.date == today)
         active = f.status == 'ACTIVE'
+        today_entries = todays.get(f.id, [])
+        per_shed = f.shed_birds() if split_on else {}
+        sheds = []
+        if per_shed:
+            entered = {e.shed_id: e for e in today_entries}
+            for sid, n in sorted(per_shed.items(), key=lambda kv: shed_names.get(kv[0], '')):
+                if n <= 0 and sid not in entered:
+                    continue                      # emptied shed
+                e = entered.get(sid)
+                sheds.append({'shed': sid, 'name': shed_names.get(sid), 'live_birds': n, 'entry_today': bool(e),
+                              'eggs_today': e.eggs if e else None, 'entered_by': who(e),
+                              'laying_pct_today': round(e.eggs / n * 100, 1) if e and n > 0 else None})
+            units, units_done = len(sheds), sum(1 for x in sheds if x['entry_today'])
+        else:
+            units, units_done = 1, 1 if today_entries else 0
+        entry_today = units > 0 and units_done == units
         if active and f.placement_date < today:
-            due += 1
-            done += entry_today
-        lay_today = round(last.eggs / live * 100, 1) if entry_today and live > 0 else None
-        by = (last.created_by.get_full_name() or last.created_by.username) if last and last.created_by else None
+            due += units
+            done += units_done
+        eggs_f = sum(e.eggs for e in today_entries) if today_entries else None
+        lay_today = round(eggs_f / live * 100, 1) if eggs_f is not None and entry_today and live > 0 else None
         rows.append({
             'flock_id': f.id, 'flock_name': f.name, 'farm_name': f.farm.name, 'farm_code': f.farm.code,
             'status': f.status, 'age_days': f.age_days, 'age_weeks': f.age_days // 7, 'live_birds': live,
             'total_cost': f.total_cost, 'egg_revenue': f.egg_revenue,
             'net_position': f.egg_revenue - f.total_cost,
             'egg_stock': f.egg_stock,
-            'entry_today': entry_today,
-            'last_entry': str(last.date) if last else None, 'last_entry_by': by,
-            'eggs_today': last.eggs if entry_today else None, 'laying_pct_today': lay_today,
+            'entry_today': entry_today, 'sheds': sheds,
+            'entries_today': {'done': units_done, 'due': units},
+            'last_entry': str(last.date) if last else None, 'last_entry_by': who(last),
+            'eggs_today': eggs_f, 'laying_pct_today': lay_today,
         })
         tot_cost += f.total_cost
         tot_rev += f.egg_revenue
         if active:
             tot_birds += live
-            if entry_today:
-                eggs_today += last.eggs
+            eggs_today += eggs_f or 0
     start = today - timedelta(days=13)
     per_day = dict(DailyEntry.objects.filter(date__gte=start, date__lte=today)
                    .values_list('date').annotate(t=Sum('eggs')))
@@ -92,8 +114,8 @@ def dashboard(request):
         'total_cost': tot_cost, 'total_revenue': tot_rev,
         'net_position': tot_rev - tot_cost, 'active_birds': tot_birds,
         'today': str(today), 'eggs_today': eggs_today,
-        'laying_pct_today': round(eggs_today / tot_birds * 100, 1) if tot_birds and done else None,
-        'entries_today': {'done': done, 'due': due},
+        'laying_pct_today': round(eggs_today / tot_birds * 100, 1) if tot_birds and due and done == due else None,
+        'entries_today': {'done': done, 'due': due}, 'track_by_shed': split_on,
         'egg_stock': sum(r['egg_stock'] for r in rows if r['status'] == 'ACTIVE'),
         'trend_eggs': trend,
     })
@@ -105,31 +127,41 @@ def flock_production(request, flock_id):
     """Daily production analytics for a flock: per-day laying %, feed per egg,
     cumulative eggs, plus period totals. Drives the production curve."""
     from datetime import date as date_cls
+    from django.db.models import Sum
     f = LayerFlock.objects.get(id=flock_id)
-    entries = f.daily_entries.order_by('date')
+    shed = request.query_params.get('shed')
+    qs = f.daily_entries.all()
+    if shed:
+        qs = qs.filter(shed_id=shed)
+    # One row per day: a flock split across sheds adds its sheds' entries together.
+    days = qs.values('date').annotate(eggs=Sum('eggs'), broken=Sum('broken'), feed_kg=Sum('feed_kg'),
+                                      mortality=Sum('mortality'), culls=Sum('culls')).order_by('date')
+    if shed:
+        start = next((p.birds for p in f.placements.all() if str(p.shed_id) == shed), 0)
+        moves = sorted(((t.date, t.birds if str(t.to_shed_id) == shed else -t.birds)
+                        for t in f.shed_transfers.all() if shed in (str(t.to_shed_id), str(t.from_shed_id))))
+    else:
+        start, moves = f.bird_count, []
 
     rows = []
     cum_eggs = 0
     cum_feed = Decimal('0')
-    cum_mort = 0
-    cum_culls = 0
-    birds = f.bird_count
-    for e in entries:
-        # live birds on that day = placed - mortality/culls so far (incl today)
-        cum_mort += e.mortality
-        cum_culls += e.culls
-        live_today = birds - cum_mort - cum_culls
-        cum_eggs += e.eggs
-        cum_feed += e.feed_kg
-        day_num = (e.date - f.placement_date).days
-        laying_pct = round((e.eggs / live_today) * 100, 1) if live_today > 0 else 0
-        feed_per_egg = round(float(e.feed_kg) * 1000 / e.eggs, 1) if e.eggs > 0 else None  # grams/egg
+    cum_lost = 0
+    for e in days:
+        cum_lost += (e['mortality'] or 0) + (e['culls'] or 0)
+        live_today = start + sum(n for d, n in moves if d <= e['date']) - cum_lost
+        eggs = e['eggs'] or 0
+        feed = e['feed_kg'] or Decimal('0')
+        cum_eggs += eggs
+        cum_feed += feed
         rows.append({
-            'date': str(e.date), 'day': day_num,
-            'eggs': e.eggs, 'broken': e.broken, 'feed_kg': float(e.feed_kg),
-            'mortality': e.mortality, 'culls': e.culls,
-            'live_birds': live_today, 'laying_pct': laying_pct,
-            'feed_per_egg_g': feed_per_egg, 'cumulative_eggs': cum_eggs,
+            'date': str(e['date']), 'day': (e['date'] - f.placement_date).days,
+            'eggs': eggs, 'broken': e['broken'] or 0, 'feed_kg': float(feed),
+            'mortality': e['mortality'] or 0, 'culls': e['culls'] or 0,
+            'live_birds': live_today,
+            'laying_pct': round(eggs / live_today * 100, 1) if live_today > 0 else 0,
+            'feed_per_egg_g': round(float(feed) * 1000 / eggs, 1) if eggs > 0 else None,
+            'cumulative_eggs': cum_eggs,
         })
 
     total_eggs = cum_eggs

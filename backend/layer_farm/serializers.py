@@ -1,6 +1,7 @@
 from rest_framework import serializers
+from django.db import transaction
 from .models import (
-    LayerFarm, LayerFlock, FlockCost, Purchase, FeedBatch, FeedBatchInput,
+    LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, FlockCost, Purchase, FeedBatch, FeedBatchInput,
     FeedToFlock, Application, DailyEntry, EggSale, Collection, Payment, Expense,
 )
 
@@ -9,6 +10,25 @@ class LayerFarmSerializer(serializers.ModelSerializer):
     class Meta:
         model = LayerFarm
         fields = ['id', 'name', 'code', 'location', 'active']
+
+
+def by_shed():
+    """Admin setting: split flocks across sheds (off = one flock, one daily entry)."""
+    from core import app_settings
+    return bool(app_settings.get('layer_track_by_shed'))
+
+
+class ShedSerializer(serializers.ModelSerializer):
+    farm_name = serializers.CharField(source='farm.name', read_only=True)
+
+    class Meta:
+        model = Shed
+        fields = ['id', 'farm', 'farm_name', 'name', 'capacity', 'active', 'sort_order']
+
+
+class PlacementSerializer(serializers.Serializer):
+    shed = serializers.PrimaryKeyRelatedField(queryset=Shed.objects.all())
+    birds = serializers.IntegerField(min_value=1)
 
 
 class LayerFlockSerializer(serializers.ModelSerializer):
@@ -23,13 +43,73 @@ class LayerFlockSerializer(serializers.ModelSerializer):
     eggs_sold = serializers.ReadOnlyField()
     egg_stock = serializers.ReadOnlyField()
     egg_revenue = serializers.ReadOnlyField()
+    placements = PlacementSerializer(many=True, write_only=True, required=False)
+    sheds = serializers.SerializerMethodField()
 
     class Meta:
         model = LayerFlock
         fields = ['id', 'farm', 'farm_name', 'farm_code', 'name',
                   'placement_date', 'bird_count', 'status', 'age_days',
                   'live_birds', 'total_mortality', 'total_culls', 'total_cost',
-                  'total_eggs', 'eggs_sold', 'egg_stock', 'egg_revenue']
+                  'total_eggs', 'eggs_sold', 'egg_stock', 'egg_revenue', 'placements', 'sheds']
+
+    def get_sheds(self, obj):
+        """Sheds this flock is in, with birds placed and live now. Empty when the flock isn't split."""
+        live = obj.shed_birds()
+        if not live:
+            return []
+        placed = {p.shed_id: p.birds for p in obj.placements.all()}
+        sheds = {sh.id: sh for sh in Shed.objects.filter(id__in=live)}
+        return [{'shed': sid, 'name': sheds[sid].name, 'placed': placed.get(sid, 0), 'live_birds': n}
+                for sid, n in sorted(live.items(), key=lambda kv: (sheds[kv[0]].sort_order, sheds[kv[0]].name))]
+
+    def validate(self, attrs):
+        placements = attrs.get('placements') or []
+        if placements:
+            if self.instance:
+                raise serializers.ValidationError({'placements': 'Sheds are set when the flock is placed; move birds with a transfer.'})
+            farm = attrs.get('farm')
+            if any(p['shed'].farm_id != farm.id for p in placements):
+                raise serializers.ValidationError({'placements': 'Every shed must be on the flock\'s farm.'})
+            if len({p['shed'].id for p in placements}) != len(placements):
+                raise serializers.ValidationError({'placements': 'Each shed only once.'})
+            total = sum(p['birds'] for p in placements)
+            if total != attrs.get('bird_count'):
+                raise serializers.ValidationError({'placements': f'Birds in sheds add up to {total}, not the {attrs.get("bird_count")} placed.'})
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated):
+        placements = validated.pop('placements', [])
+        flock = super().create(validated)
+        for p in placements:
+            FlockShed.objects.create(flock=flock, shed=p['shed'], birds=p['birds'])
+        return flock
+
+
+class ShedTransferSerializer(serializers.ModelSerializer):
+    from_name = serializers.CharField(source='from_shed.name', read_only=True)
+    to_name = serializers.CharField(source='to_shed.name', read_only=True)
+
+    class Meta:
+        model = ShedTransfer
+        fields = ['id', 'flock', 'from_shed', 'from_name', 'to_shed', 'to_name', 'date', 'birds', 'note', 'created_at']
+
+    def validate(self, attrs):
+        from django.utils import timezone
+        flock, a, b = attrs['flock'], attrs['from_shed'], attrs['to_shed']
+        if a.id == b.id:
+            raise serializers.ValidationError({'to_shed': 'Pick a different shed.'})
+        if b.farm_id != flock.farm_id:
+            raise serializers.ValidationError({'to_shed': 'That shed is on another farm.'})
+        if attrs['date'] > timezone.localdate() or attrs['date'] < flock.placement_date:
+            raise serializers.ValidationError({'date': 'Date must be between placement and today.'})
+        if attrs['birds'] < 1:
+            raise serializers.ValidationError({'birds': 'Move at least one bird.'})
+        have = flock.shed_birds().get(a.id, 0)
+        if attrs['birds'] > have:
+            raise serializers.ValidationError({'birds': f'{a.name} has {have} birds of this flock.'})
+        return attrs
 
 
 class FlockCostSerializer(serializers.ModelSerializer):
@@ -95,11 +175,13 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
 class DailyEntrySerializer(serializers.ModelSerializer):
     entered_by = serializers.SerializerMethodField()
+    shed_name = serializers.CharField(source='shed.name', read_only=True, default=None)
 
     class Meta:
         model = DailyEntry
-        fields = ['id', 'flock', 'date', 'eggs', 'broken', 'feed_kg',
+        fields = ['id', 'flock', 'shed', 'shed_name', 'date', 'eggs', 'broken', 'feed_kg',
                   'mortality', 'culls', 'note', 'created_at', 'entered_by']
+        validators = []          # one-per-day rules are checked in validate(), with plain words
 
     def get_entered_by(self, obj):
         u = obj.created_by
@@ -115,12 +197,37 @@ class DailyEntrySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'date': f'Date is before the flock was placed ({flock.placement_date}).'})
         if flock and flock.status != 'ACTIVE' and not self.instance:
             raise serializers.ValidationError({'flock': 'This flock is closed.'})
+        shed = attrs.get('shed', getattr(self.instance, 'shed', None))
+        if flock and d:
+            sheds = flock.shed_birds() if by_shed() else {}
+            if shed and shed.id not in sheds:
+                raise serializers.ValidationError({'shed': 'This flock has no birds in that shed.'})
+            if not shed and sheds:
+                if len(sheds) == 1:
+                    attrs['shed'] = shed = Shed.objects.get(id=next(iter(sheds)))
+                else:
+                    raise serializers.ValidationError({'shed': 'Pick the shed — this flock is in more than one.'})
+            same_day = DailyEntry.objects.filter(flock=flock, date=d)
+            if self.instance:
+                same_day = same_day.exclude(id=self.instance.id)
+            if same_day.filter(shed=shed).exists():
+                where = f' for {shed.name}' if shed else ''
+                raise serializers.ValidationError({'date': f'There is already an entry{where} on {d}.'})
+            if (shed and same_day.filter(shed__isnull=True).exists()) or (not shed and same_day.filter(shed__isnull=False).exists()):
+                raise serializers.ValidationError({'date': f'{d} already has an entry made the other way (per flock / per shed).'})
+            self._live = sheds.get(shed.id) if shed else flock.live_birds
         eggs = attrs.get('eggs', 0) or 0
         broken = attrs.get('broken', 0) or 0
         if broken > eggs:
             raise serializers.ValidationError({'broken': f'Broken ({broken}) cannot be more than eggs laid ({eggs}).'})
-        if flock and not self.instance and eggs > flock.live_birds:
-            raise serializers.ValidationError({'eggs': f'{eggs} eggs is more than the {flock.live_birds} live birds — a hen lays at most one a day.'})
+        live = getattr(self, '_live', None)
+        if live is not None and not self.instance:
+            where = f' in {shed.name}' if shed else ''
+            if eggs > live:
+                raise serializers.ValidationError({'eggs': f'{eggs} eggs is more than the {live} live birds{where} — a hen lays at most one a day.'})
+            lost = (attrs.get('mortality') or 0) + (attrs.get('culls') or 0)
+            if lost > live:
+                raise serializers.ValidationError({'mortality': f'Mortality + culls ({lost}) cannot exceed live birds ({live}){where}.'})
         return attrs
 
 

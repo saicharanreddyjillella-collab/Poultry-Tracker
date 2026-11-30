@@ -82,7 +82,7 @@ export default function LayerDashboard() {
                     <td data-label="Net" className={`r num ${f.net_position >= 0 ? 'tone-ok' : 'tone-danger'}`}>{rupees(f.net_position)}</td>
                     <td className="cell-action">
                       {f.entry_today ? <Chip tone="ok">Done{f.last_entry_by ? ` · ${f.last_entry_by}` : ''}</Chip>
-                        : <Link to="/layer/entry" className="action-link"><Chip tone="warn">Enter today</Chip></Link>}
+                        : <Link to="/layer/entry" className="action-link"><Chip tone="warn">{f.sheds?.length && f.entries_today?.done ? `${f.entries_today.done} of ${f.entries_today.due} sheds` : 'Enter today'}</Chip></Link>}
                       {!f.entry_today && f.last_entry && <div className="cell-sub">last {fmtDate(f.last_entry, true)}</div>}
                     </td>
                   </tr>

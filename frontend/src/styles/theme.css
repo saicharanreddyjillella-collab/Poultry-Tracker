@@ -389,3 +389,9 @@ a.alert-farm:hover { color: var(--primary); }
 .seg.seg-wrap { flex-wrap: wrap; height: auto; }
 .date-inline { display: inline-flex; gap: 6px; align-items: center; font-size: 0.8125rem; font-weight: 500; margin: 0; }
 .date-inline input { height: 34px; }
+.shed-alloc { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.875rem 0.25rem; margin: 0 0 1rem; }
+.shed-alloc legend { font-size: 0.8125rem; font-weight: 600; padding: 0 4px; }
+.shed-alloc-row { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }
+.shed-alloc-row label { flex: 1; margin: 0; }
+.shed-alloc-row input { width: 120px; }
+.rule-switch { font-size: 0.9375rem; font-weight: 600; }

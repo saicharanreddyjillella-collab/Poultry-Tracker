@@ -3,10 +3,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from ..models import LayerFarm, LayerFlock, FlockCost, DailyEntry
+from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, FlockCost, DailyEntry
 from ..serializers import (
     LayerFarmSerializer, LayerFlockSerializer, FlockCostSerializer,
-    DailyEntrySerializer,
+    DailyEntrySerializer, ShedSerializer, ShedTransferSerializer,
 )
 
 
@@ -16,8 +16,37 @@ class FarmViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
 
+class ShedViewSet(viewsets.ModelViewSet):
+    """Sheds on the layer farms (admin adds them; used when 'Track flocks by shed' is on)."""
+    queryset = Shed.objects.select_related('farm').all()
+    serializer_class = ShedSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError
+        if instance.placements.exists() or instance.daily_entries.exists() or instance.transfers_in.exists():
+            raise ValidationError({'detail': f'{instance.name} has flocks in its history — mark it not in use instead.'})
+        instance.delete()
+
+
+class ShedTransferViewSet(viewsets.ModelViewSet):
+    """Birds of a flock moved between sheds."""
+    queryset = ShedTransfer.objects.select_related('from_shed', 'to_shed').all()
+    serializer_class = ShedTransferSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'post', 'delete']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        flock = self.request.query_params.get('flock')
+        return qs.filter(flock_id=flock) if flock else qs
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
 class FlockViewSet(viewsets.ModelViewSet):
-    queryset = LayerFlock.objects.select_related('farm').all()
+    queryset = LayerFlock.objects.select_related('farm').prefetch_related('placements', 'shed_transfers').all()
     serializer_class = LayerFlockSerializer
     permission_classes = [IsAuthenticated]
 
@@ -48,15 +77,7 @@ class DailyEntryViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        from rest_framework.exceptions import ValidationError
-        flock = serializer.validated_data['flock']
-        mort = serializer.validated_data.get('mortality', 0) or 0
-        culls = serializer.validated_data.get('culls', 0) or 0
-        if mort + culls > flock.live_birds:
-            raise ValidationError({
-                'mortality': f'Mortality + culls ({mort + culls}) cannot exceed '
-                             f'live birds ({flock.live_birds}).'})
-        serializer.save(created_by=self.request.user)
+        serializer.save(created_by=self.request.user)      # bird checks are in the serializer (per shed or per flock)
 
 
 @api_view(['GET'])

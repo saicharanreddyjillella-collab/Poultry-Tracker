@@ -1151,3 +1151,22 @@ settings admin-only; plant user = feed only.
 - Tests: backend layer_farm/tests (12); e2e layer.spec (5: today, phone
   entry + next flock + too-many-eggs error, flock production, egg sale from
   stock, supervisors kept out). e2e seed now includes a layer farm.
+
+### Layer Phase 1 · step 1 — Sheds (admin setting; flocks stay the main unit)  ✅ DONE
+- Decision (30 Nov): track mainly by flock; splitting a flock across sheds is an
+  admin setting, off by default. Off = nothing about sheds shows anywhere.
+- Shared settings (start of C4): rules now carry an `app` and can be on/off
+  switches; each app's Settings page asks for its own (`?app=layer`); Feeds
+  Settings shows only Feeds rules. New Layer Settings page (/layer/settings):
+  the switch + the farm's sheds (add, capacity, not-in-use, remove if unused).
+- With the switch on: place a flock across sheds (counts must add up, sheds on
+  the flock's farm); daily entry per shed (one per shed per day; a single-shed
+  flock needs no shed picked); move birds between sheds; live birds per shed;
+  Today and quick entry go shed by shed ("1 of 2 sheds"); production per day
+  adds the sheds together, or shows one shed.
+- Switching off again goes back to one entry per flock; a day already entered
+  per shed can't also get a whole-flock entry (and the other way round).
+- Bugs found: Settings "Add shed" could wipe a name typed while the list was
+  reloading (cleared after reload) — now cleared as soon as the save succeeds.
+- Tests: backend layer_farm/tests/test_sheds.py (10); e2e layer-sheds.spec (5).
+  Backend, vitest 63, e2e 153 green.

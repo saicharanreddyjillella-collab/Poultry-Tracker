@@ -1,5 +1,6 @@
-"""Admin rules (Settings → Rules). Add one here and it appears on the Settings page.
+"""Admin rules, shared by every app. Add one here and it appears on that app's Settings page.
 
+`app` = which app's Settings page shows it ('feeds' when left out). `type` = 'int' or 'bool'.
 `default` is used until the admin saves a value.
 """
 
@@ -11,7 +12,19 @@ SETTINGS = {
                        'for approval, with a reason. 0 = no limit.',
         'type': 'int', 'min': 0, 'max': 365, 'default': 3,
     },
+    'layer_track_by_shed': {
+        'app': 'layer',
+        'name': 'Track flocks by shed',
+        'description': 'Off: each flock is entered and reported as one. On: a flock can be split across sheds, '
+                       'the daily entry is made per shed, and birds can be moved between sheds. '
+                       'Flock totals stay the same either way.',
+        'type': 'bool', 'default': False,
+    },
 }
+
+
+def app_of(key):
+    return SETTINGS[key].get('app', 'feeds')
 
 
 def get(key):
@@ -30,6 +43,14 @@ def all_values():
 def clean(key, value):
     """Validate a value for `key`; returns the cleaned value or raises ValueError(message)."""
     spec = SETTINGS[key]
+    if spec['type'] == 'bool':
+        if isinstance(value, bool):
+            return value
+        if value in ('true', 'True', '1', 1):
+            return True
+        if value in ('false', 'False', '0', 0):
+            return False
+        raise ValueError('Choose on or off.')
     if spec['type'] == 'int':
         try:
             v = int(value)

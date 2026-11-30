@@ -10,6 +10,7 @@ import LayerFlocks from './pages/LayerFlocks';
 import LayerFlockDetail from './pages/LayerFlockDetail';
 import LayerNewEntry from './pages/LayerNewEntry';
 import LayerQuickEntry from './pages/LayerQuickEntry';
+import LayerSettings from './pages/LayerSettings';
 import LayerFeedMill from './pages/LayerFeedMill';
 import LayerTransactions from './pages/LayerTransactions';
 import LayerMasters from './pages/LayerMasters';
@@ -70,6 +71,7 @@ function LayerShell({ children }) {
       { to: '/layer/masters', label: 'Masters', icon: 'ledger' },
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
       { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
+      { to: '/layer/settings', label: 'Settings', icon: 'settings' },
     ] },
     { label: 'Admin', links: [
       { to: '/users', label: 'Users', icon: 'users' },
@@ -105,6 +107,7 @@ function AppRoutes() {
           <Route path="/layer/flocks/:id" element={<AdminRoute><LayerFlockDetail /></AdminRoute>} />
           <Route path="/layer/new" element={<AdminRoute><LayerNewEntry /></AdminRoute>} />
           <Route path="/layer/entry" element={<AdminRoute><LayerQuickEntry /></AdminRoute>} />
+          <Route path="/layer/settings" element={<AdminRoute><LayerSettings /></AdminRoute>} />
           <Route path="/layer/feed" element={<AdminRoute><LayerFeedMill /></AdminRoute>} />
           <Route path="/layer/transactions" element={<AdminRoute><LayerTransactions /></AdminRoute>} />
           <Route path="/layer/masters" element={<AdminRoute><LayerMasters /></AdminRoute>} />
