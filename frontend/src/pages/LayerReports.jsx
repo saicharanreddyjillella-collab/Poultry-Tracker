@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+
 import { accountingAPI } from '../api/client';
-import brand from '../config/brand';
+import { Panel, StatTile } from '../components/ui';
 import { todayISO, monthStartISO } from '../utils/dates';
 
 const BIZ = 'layer';
@@ -14,7 +14,6 @@ export default function LayerReports() {
   const [to, setTo] = useState(todayISO());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
 
@@ -33,23 +32,22 @@ export default function LayerReports() {
     <div className="page">
       <div className="page-header">
         <div>
-          <button className="back-link" onClick={() => navigate('/layer')}>&larr; {brand.layerShort}</button>
           <h1>Reports</h1>
+          <p className="farm-meta">Profit &amp; loss, cash book, balance sheet and trial balance for the layer farm.</p>
         </div>
         <button className="btn btn-secondary" onClick={() => window.print()}>Print</button>
       </div>
 
-      <div className="report-filters-bar">
-        <div className="report-view-tabs">
-          {TABS.map(t => <button key={t} className={`report-tab ${tab === t ? 'report-tab-active' : ''}`} onClick={() => setTab(t)}>{t}</button>)}
-        </div>
-        <div className="report-filter-controls">
-          <label style={{ fontSize: '0.8rem' }}>From <input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
-          <label style={{ fontSize: '0.8rem' }}>To <input type="date" value={to} max={todayISO()} onChange={e => setTo(e.target.value)} /></label>
-        </div>
+      <div className="filter-row no-print">
+        <span className="seg seg-wrap" role="group" aria-label="Report">
+          {TABS.map(t => <button key={t} type="button" className={`seg-btn ${tab === t ? 'on' : ''}`} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+        </span>
+        <span className="head-spacer" />
+        <label className="date-inline">From <input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
+        <label className="date-inline">To <input type="date" value={to} max={todayISO()} onChange={e => setTo(e.target.value)} /></label>
       </div>
 
-      {loading ? <div className="loading">Loading…</div> : !data ? <div className="empty-state"><p>No data.</p></div> : (
+      {loading ? <p className="muted">Loading…</p> : !data ? <Panel label="Report"><p className="panel-body muted">No data.</p></Panel> : (
         <>
           {tab === 'P&L' && (
             <div className="bill-a4" style={{ maxWidth: 640 }}>
@@ -101,30 +99,32 @@ export default function LayerReports() {
           )}
 
           {tab === 'Cash Book' && Object.entries(data).map(([code, cb]) => (
-            <div key={code} style={{ marginBottom: '1.5rem' }}>
-              <h3>{cb.account}</h3>
-              <div className="stats-grid">
-                <div className="stat-card"><span className="stat-label">Opening</span><span className="stat-value">₹{fmt(cb.opening)}</span></div>
-                <div className="stat-card"><span className="stat-label">Received</span><span className="stat-value text-ok">₹{fmt(cb.receipts)}</span></div>
-                <div className="stat-card"><span className="stat-label">Paid</span><span className="stat-value text-danger">₹{fmt(cb.payments)}</span></div>
-                <div className="stat-card"><span className="stat-label">Closing</span><span className="stat-value">₹{fmt(cb.closing)}</span></div>
+            <Panel key={code} title={cb.account}>
+              <div className="panel-body">
+                <div className="stats-grid tiles">
+                  <StatTile label="Opening" value={`₹${fmt(cb.opening)}`} />
+                  <StatTile label="Received" value={`₹${fmt(cb.receipts)}`} tone="ok" />
+                  <StatTile label="Paid" value={`₹${fmt(cb.payments)}`} />
+                  <StatTile label="Closing" value={`₹${fmt(cb.closing)}`} />
+                </div>
               </div>
-            </div>
+            </Panel>
           ))}
 
           {tab === 'Trial Balance' && (
-            <div className="table-wrapper">
-              <table className="report-table">
-                <thead><tr><th>Code</th><th>Account</th><th>Type</th><th>Debit</th><th>Credit</th></tr></thead>
-                <tbody>
-                  {data.rows?.map((r, i) => (
-                    <tr key={i}><td>{r.code}</td><td>{r.name}</td><td>{r.type}</td><td>{r.debit > 0 ? `₹${fmt(r.debit)}` : '—'}</td><td>{r.credit > 0 ? `₹${fmt(r.credit)}` : '—'}</td></tr>
-                  ))}
-                  <tr className="bill-t-total"><td colSpan={3}>Total</td><td>₹{fmt(data.total_debit)}</td><td>₹{fmt(data.total_credit)}</td></tr>
-                </tbody>
-              </table>
-              <p className="farm-meta" style={{ marginTop: '0.5rem' }}>{data.balanced ? '✓ Balanced' : '⚠️ Not balanced'}</p>
-            </div>
+            <Panel title="Trial balance" actions={<span className={`small ${data.balanced ? 'tone-ok' : 'tone-danger'}`}>{data.balanced ? 'Balanced' : 'Not balanced'}</span>}>
+              <div className="table-wrapper">
+                <table className="data-table">
+                  <thead><tr><th>Code</th><th>Account</th><th>Type</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
+                  <tbody>
+                    {data.rows?.map((r, i) => (
+                      <tr key={i}><td className="muted">{r.code}</td><td>{r.name}</td><td>{r.type}</td><td className="r num">{r.debit > 0 ? `₹${fmt(r.debit)}` : '—'}</td><td className="r num">{r.credit > 0 ? `₹${fmt(r.credit)}` : '—'}</td></tr>
+                    ))}
+                  </tbody>
+                  <tfoot><tr className="row-total"><td colSpan={3}>Total</td><td className="r num">₹{fmt(data.total_debit)}</td><td className="r num">₹{fmt(data.total_credit)}</td></tr></tfoot>
+                </table>
+              </div>
+            </Panel>
           )}
         </>
       )}

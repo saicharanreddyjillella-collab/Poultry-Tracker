@@ -383,3 +383,9 @@ a.alert-farm:hover { color: var(--primary); }
 .page-header > div:first-child:has(> .farm-meta) { flex: 1 1 320px; min-width: 0; }
 .page-header .farm-meta { max-width: 80ch; }
 @media (max-width: 640px) { .loc-name { flex-basis: 100%; } .inline-form .form-group { flex-basis: 100%; } }
+@media (min-width: 641px) { .qe-grid-3 { grid-template-columns: repeat(5, 1fr); } }
+.qe-done { margin: 0 1rem 0.75rem; }
+.form-narrow { max-width: 560px; }
+.seg.seg-wrap { flex-wrap: wrap; height: auto; }
+.date-inline { display: inline-flex; gap: 6px; align-items: center; font-size: 0.8125rem; font-weight: 500; margin: 0; }
+.date-inline input { height: 34px; }

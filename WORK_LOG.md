@@ -1095,7 +1095,7 @@ settings admin-only; plant user = feed only.
   mirrors them; a top-bar search arrives with a fresh searchId and replaces
   the search text. farms/regions/mobile e2e passed 48/48 on repeat.
 
-## UI redesign 3/3 — remaining pages + supervisor phone mode  ✅ DONE
+### UI redesign 3/3 — remaining pages + supervisor phone mode  ✅ DONE
 - New "Today's entries" screen (/entry): every flock needing today's entry,
   due first. Tap a farm → short form (mortality, culls, feed by type with
   stock shown, water, weight) → save → the next due farm opens. Done rows
@@ -1112,7 +1112,7 @@ settings admin-only; plant user = feed only.
 - Bugs found: none (quick-entry form overflowed on phone during review —
   fixed before commit).
 
-## UI redesign 3/3 (cont.) — reports and insight pages  ✅ DONE
+### UI redesign 3/3 (cont.) — reports and insight pages  ✅ DONE
 - Restyled to panels, figure tiles, status chips and phone cards: Reports
   (view switch as a segmented control), Break-even, Feed forecast, Feed audit,
   Who gets the next chicks, Best day to lift, Chick quality by hatchery,
@@ -1123,3 +1123,31 @@ settings admin-only; plant user = feed only.
 - Tests: feed-audit e2e uses the labelled Region select. Backend, vitest 63,
   e2e 143 green; phone and desktop screenshots reviewed.
 - Bugs found: none.
+
+### Layer Farm: new look + phone mode (start of release/layer)  ✅ DONE
+- New branch plan: release/layer = Layer Farm only (like release/feeds-only),
+  built from main. Shared WhatsApp sender moved from Chicken Center to
+  core/whatsapp.py so Layer no longer depends on Chicken Center.
+- Today screen (/layer): eggs and laying % today, entries done/due, eggs in
+  stock (trays), 14-day egg trend; each flock shows today's status and who
+  entered it.
+- Phone mode: bottom bar (Today · Flocks · Entry · Sales · Menu) and
+  "Today's entries" (/layer/entry): tap a flock → eggs, broken, feed, deaths,
+  culls with live laying % → save → next flock opens.
+- Restyled: flocks, flock page (laying % and feed-per-egg chart, production
+  cards on phone), sales & purchases, feed mill, transactions, masters,
+  reports, day close.
+- Daily entry checks: no future date, not before placement, closed flocks
+  take no new entries, broken ≤ eggs, eggs ≤ live birds; records who entered.
+- Bugs found:
+  - BUG-032: Layer used the server clock (UTC) for "today" and flock age —
+    wrong between 00:00 and 05:30 IST. Now uses the India date.
+  - BUG-033: Masters opened on a section that didn't exist (blank page until
+    a tab was clicked).
+  - BUG-034: Transactions could show the previous kind's list when switching
+    quickly (a slow answer overwrote the newer one).
+  - feed.spec e2e picked the order row by the text "33", which another row
+    can contain; now matched on the farm and the quantity cell.
+- Tests: backend layer_farm/tests (12); e2e layer.spec (5: today, phone
+  entry + next flock + too-many-eggs error, flock production, egg sale from
+  stock, supervisors kept out). e2e seed now includes a layer farm.

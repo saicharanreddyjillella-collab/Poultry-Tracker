@@ -35,6 +35,7 @@ import LayerDashboard from './pages/LayerDashboard';
 import LayerFlocks from './pages/LayerFlocks';
 import LayerFlockDetail from './pages/LayerFlockDetail';
 import LayerNewEntry from './pages/LayerNewEntry';
+import LayerQuickEntry from './pages/LayerQuickEntry';
 import LayerFeedMill from './pages/LayerFeedMill';
 import LayerTransactions from './pages/LayerTransactions';
 import LayerMasters from './pages/LayerMasters';
@@ -157,9 +158,10 @@ function ChickenShell({ children }) {
 function LayerShell({ children }) {
   const groups = [
     { label: 'Farm', links: [
-      { to: '/layer', label: 'Home', icon: 'today', end: true },
-      { to: '/layer/new', label: 'New Entry', icon: 'plus' },
+      { to: '/layer', label: 'Today', icon: 'today', end: true },
+      { to: '/layer/entry', label: 'Daily entry', icon: 'entry' },
       { to: '/layer/flocks', label: 'Flocks', icon: 'egg' },
+      { to: '/layer/new', label: 'Sales & purchases', icon: 'plus' },
       { to: '/layer/feed', label: 'Feed Mill', icon: 'feed' },
     ] },
     { label: 'Accounts', links: [
@@ -170,7 +172,14 @@ function LayerShell({ children }) {
       { to: '/', label: 'Switch Business', icon: 'switch', end: true },
     ] },
   ];
-  return <AppShell brandName={brand.layerName} logo={brand.layerLogo} home="/layer" groups={groups}>{children}</AppShell>;
+  // Phones: today, flocks, the daily entry in the middle, and sales/purchases.
+  const bottom = [
+    { to: '/layer', label: 'Today', icon: 'today', end: true },
+    { to: '/layer/flocks', label: 'Flocks', icon: 'egg' },
+    { to: '/layer/entry', label: 'Entry', icon: 'plus', primary: true },
+    { to: '/layer/new', label: 'Sales', icon: 'entry' },
+  ];
+  return <AppShell brandName={brand.layerName} logo={brand.layerLogo} home="/layer" groups={groups} bottomNav={bottom}>{children}</AppShell>;
 }
 
 function AppRoutes() {
@@ -246,6 +255,7 @@ function AppRoutes() {
           <Route path="/layer/flocks" element={<AdminRoute><LayerFlocks /></AdminRoute>} />
           <Route path="/layer/flocks/:id" element={<AdminRoute><LayerFlockDetail /></AdminRoute>} />
           <Route path="/layer/new" element={<AdminRoute><LayerNewEntry /></AdminRoute>} />
+          <Route path="/layer/entry" element={<AdminRoute><LayerQuickEntry /></AdminRoute>} />
           <Route path="/layer/feed" element={<AdminRoute><LayerFeedMill /></AdminRoute>} />
           <Route path="/layer/transactions" element={<AdminRoute><LayerTransactions /></AdminRoute>} />
           <Route path="/layer/masters" element={<AdminRoute><LayerMasters /></AdminRoute>} />

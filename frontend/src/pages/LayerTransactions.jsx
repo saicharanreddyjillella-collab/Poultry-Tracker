@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
-import brand from '../config/brand';
+import { Chip, Panel } from '../components/ui';
+import { fmtDate } from '../utils/format';
 
 const TABS = [
   { key: 'purchase', label: 'Purchases', fetch: () => layerAPI.purchases() },
@@ -26,13 +27,17 @@ export default function LayerTransactions() {
   const tab = TABS.find(t => t.key === tabKey);
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—';
 
+  // BUG-034: a slow answer for the previous kind must not overwrite the list for the kind now shown.
+  const latest = useRef(0);
   const load = () => {
+    const ticket = ++latest.current;
     setLoading(true); setError('');
-    tab.fetch().then(r => { setRows(r.data); setLoading(false); }).catch(e => { setError(getErrorMessage(e)); setLoading(false); });
+    tab.fetch()
+      .then(r => { if (ticket === latest.current) { setRows(r.data); setLoading(false); } })
+      .catch(e => { if (ticket === latest.current) { setError(getErrorMessage(e)); setLoading(false); } });
   };
-  useEffect(load, [tabKey]);
+  useEffect(load, [tabKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reversible = !['feed-batch'].includes(tabKey) || true; // all have vouchers
 
   const doReverse = (id) => {
     setConfirm({
@@ -46,6 +51,8 @@ export default function LayerTransactions() {
     });
   };
 
+  // How many trailing columns are numbers (right-aligned).
+  const RIGHT = { purchase: 3, 'feed-batch': 3, 'feed-to-flock': 3, application: 1, 'egg-sale': 1, collection: 2, payment: 2, expense: 2 };
   const cols = {
     purchase: ['Date', 'Vendor', 'Kind', 'Item', 'Qty', 'Rate', 'Amount'],
     'feed-batch': ['Date', 'Feed', 'Output', 'Total', 'Cost/kg'],
@@ -57,16 +64,24 @@ export default function LayerTransactions() {
     expense: ['Date', 'Head', 'Amount', 'Mode'],
   }[tabKey];
 
+  // First cell is the card title on phones; the rest carry their column name as a label.
+  const cells = (vals, rightFrom) => vals.map((v, i) => (i === 0
+    ? <td key={i} className="cell-main"><span className="cell-title">{v}</span></td>
+    : <td key={i} data-label={cols[i]} className={i >= rightFrom ? 'r num' : ''}>{v}</td>));
+  const PAY_TONE = { PAID: 'ok', PARTLY: 'warn', PENDING: 'danger' };
   const renderCells = (r) => {
+    const d = fmtDate(r.date);
+    const n = cols.length - RIGHT[tabKey];
     switch (tabKey) {
-      case 'purchase': return <><td>{r.date}</td><td>{r.vendor_name}</td><td>{r.kind}</td><td>{r.item_name || '—'}</td><td>{fmt(r.qty)}</td><td>₹{fmt(r.rate)}</td><td>₹{fmt(r.amount)}</td></>;
-      case 'feed-batch': return <><td>{r.date}</td><td>{r.feed_name}</td><td>{fmt(r.output_kg)} kg</td><td>₹{fmt(r.total_cost)}</td><td>₹{fmt(r.cost_per_kg)}</td></>;
-      case 'feed-to-flock': return <><td>{r.date}</td><td>{r.flock_name}</td><td>{r.feed_name}</td><td>{fmt(r.qty_kg)} kg</td><td>₹{fmt(r.cost_per_kg)}</td><td>₹{fmt(r.amount)}</td></>;
-      case 'application': return <><td>{r.date}</td><td>{r.flock_name}</td><td>{r.kind}</td><td>₹{fmt(r.amount)}</td></>;
-      case 'egg-sale': return <><td>{r.date}</td><td>{r.party_name}</td><td>{r.flock_name}</td><td>{fmt(r.trays)}</td><td>₹{fmt(r.rate_per_tray)}</td><td>₹{fmt(r.amount)}</td><td><span className={`wa-badge ${r.status === 'PAID' ? 'wa-sent' : r.status === 'PARTLY' ? 'wa-pending' : 'wa-failed'}`}>{r.status}</span></td></>;
-      case 'collection': return <><td>{r.date}</td><td>{r.party_name}</td><td>₹{fmt(r.amount)}</td><td>{r.mode}</td></>;
-      case 'payment': return <><td>{r.date}</td><td>{r.party_name}</td><td>₹{fmt(r.amount)}</td><td>{r.mode}</td></>;
-      case 'expense': return <><td>{r.date}</td><td>{r.account_code}</td><td>₹{fmt(r.amount)}</td><td>{r.mode}</td></>;
+      case 'purchase': return cells([d, r.vendor_name, r.kind, r.item_name || '—', fmt(r.qty), `₹${fmt(r.rate)}`, `₹${fmt(r.amount)}`], n);
+      case 'feed-batch': return cells([d, r.feed_name, `${fmt(r.output_kg)} kg`, `₹${fmt(r.total_cost)}`, `₹${fmt(r.cost_per_kg)}`], n);
+      case 'feed-to-flock': return cells([d, r.flock_name, r.feed_name, `${fmt(r.qty_kg)} kg`, `₹${fmt(r.cost_per_kg)}`, `₹${fmt(r.amount)}`], n);
+      case 'application': return cells([d, r.flock_name, r.kind, `₹${fmt(r.amount)}`], n);
+      case 'egg-sale': return [...cells([d, r.party_name, r.flock_name, fmt(r.trays), `₹${fmt(r.rate_per_tray)}`, `₹${fmt(r.amount)}`], 3),
+        <td key="st" data-label="Status"><Chip tone={PAY_TONE[r.status]}>{r.status === 'PARTLY' ? 'Part paid' : r.status === 'PAID' ? 'Paid' : 'Pending'}</Chip></td>];
+      case 'collection': return cells([d, r.party_name, `₹${fmt(r.amount)}`, r.mode], n);
+      case 'payment': return cells([d, r.party_name, `₹${fmt(r.amount)}`, r.mode], n);
+      case 'expense': return cells([d, r.account_code, `₹${fmt(r.amount)}`, r.mode], n);
       default: return null;
     }
   };
@@ -77,41 +92,45 @@ export default function LayerTransactions() {
     <div className="page">
       <div className="page-header">
         <div>
-          <button className="back-link" onClick={() => navigate('/layer')}>&larr; {brand.layerShort}</button>
           <h1>Transactions</h1>
+          <p className="farm-meta">Everything posted to the books. A mistake is undone by reversing it — the record stays, marked reversed.</p>
         </div>
         <button className="btn btn-primary" onClick={() => navigate('/layer/new')}>+ New Entry</button>
       </div>
 
-      <div className="report-view-tabs" style={{ marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        {TABS.map(t => (
-          <button key={t.key} className={`report-tab ${tabKey === t.key ? 'report-tab-active' : ''}`} onClick={() => setTabKey(t.key)}>{t.label}</button>
-        ))}
+      <div className="filter-row">
+        <span className="seg seg-wrap" role="group" aria-label="Kind">
+          {TABS.map(t => (
+            <button key={t.key} type="button" className={`seg-btn ${tabKey === t.key ? 'on' : ''}`} aria-pressed={tabKey === t.key} onClick={() => setTabKey(t.key)}>{t.label}</button>
+          ))}
+        </span>
       </div>
 
-      {error && <div className="error-msg">{error}</div>}
+      {error && <div className="error-msg" role="alert">{error}</div>}
 
-      {loading ? <div className="loading">Loading…</div> : rows.length === 0 ? (
-        <p className="farm-meta">No {tab.label.toLowerCase()} yet.</p>
-      ) : (
-        <div className="table-wrapper">
-          <table className="report-table">
-            <thead><tr>{cols.map(c => <th key={c}>{c}</th>)}<th></th></tr></thead>
-            <tbody>
-              {rows.map(r => (
-                <tr key={r.id} className={r.is_reversed ? 'row-reversed' : ''}>
-                  {renderCells(r)}
-                  <td>
-                    {canReverse(r)
-                      ? <button className="btn-action btn-action-cancel" onClick={() => doReverse(r.id)}>Reverse</button>
-                      : <span className="wa-badge wa-failed">reversed</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Panel title={tab.label} actions={!loading && <span className="muted small">{rows.length || 'none'}</span>}>
+        {loading ? <p className="panel-body muted">Loading…</p> : rows.length === 0 ? (
+          <p className="panel-body muted">No {tab.label.toLowerCase()} yet.</p>
+        ) : (
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead><tr>{cols.map((c, i) => <th key={c} className={i >= cols.length - RIGHT[tabKey] ? 'r' : ''}>{c}</th>)}<th></th></tr></thead>
+              <tbody>
+                {rows.map(r => (
+                  <tr key={r.id} className={r.is_reversed ? 'row-reversed' : ''}>
+                    {renderCells(r)}
+                    <td className="cell-action">
+                      {canReverse(r)
+                        ? <button className="btn btn-secondary btn-sm btn-danger-text" onClick={() => doReverse(r.id)}>Reverse</button>
+                        : <Chip tone="danger">Reversed</Chip>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
 
       <ConfirmModal open={confirm.open} title={confirm.title} message={confirm.message} danger confirmText="Yes, reverse" onConfirm={confirm.onConfirm} onCancel={() => setConfirm({ open: false })} />
     </div>

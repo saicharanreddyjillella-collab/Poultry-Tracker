@@ -18,7 +18,7 @@ from ..models import (
     FeedToFlock, Application, EggSale, Collection, Allocation, Payment, Expense,
 )
 # WhatsApp — reuse chicken_center's pluggable sender/messages.
-from chicken_center.services import whatsapp as wa
+from core import whatsapp as wa
 
 EGGS_PER_TRAY = 30
 

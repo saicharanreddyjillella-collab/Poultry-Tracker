@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { layerAPI, accountingAPI, inventoryAPI, getErrorMessage } from '../api/client';
-import brand from '../config/brand';
+import { Panel } from '../components/ui';
 import { todayISO } from '../utils/dates';
 
 const BIZ = { business: 'layer' };
@@ -94,21 +94,25 @@ export default function LayerNewEntry() {
     <div className="page">
       <div className="page-header">
         <div>
-          <button className="back-link" onClick={() => navigate('/layer')}>&larr; {brand.layerShort}</button>
-          <h1>New Entry</h1>
+          <h1>Sales &amp; purchases</h1>
+          <p className="farm-meta">Egg sales, money in and out, purchases, feed and medicine for flocks. Eggs laid go in the daily entry.</p>
         </div>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate('/layer/transactions')}>Transactions</button>
       </div>
 
-      <div className="report-view-tabs" style={{ marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        {TABS.map(t => (
-          <button key={t} className={`report-tab ${tab === t ? 'report-tab-active' : ''}`} onClick={() => { setTab(t); setError(''); setOk(''); }}>{t}</button>
-        ))}
+      <div className="filter-row">
+        <span className="seg seg-wrap" role="group" aria-label="Entry type">
+          {TABS.map(t => (
+            <button key={t} type="button" className={`seg-btn ${tab === t ? 'on' : ''}`} aria-pressed={tab === t} onClick={() => { setTab(t); setError(''); setOk(''); }}>{t}</button>
+          ))}
+        </span>
       </div>
 
-      {error && <div className="error-msg">{error}</div>}
-      {ok && <div className="alert-banner alert-banner-success">{ok}</div>}
+      {error && <div className="error-msg" role="alert">{error}</div>}
+      {ok && <div className="alert-banner alert-banner-success" role="status">{ok}</div>}
 
-      <form onSubmit={submit} className="form-card" style={{ maxWidth: 600 }}>
+      <Panel title={tab}>
+      <form onSubmit={submit} className="panel-body form-narrow">
         <div className="form-group"><label>Date *</label><input type="date" value={form.date} max={today} onChange={e => set('date', e.target.value)} required /></div>
 
         {/* PURCHASE */}
@@ -233,6 +237,7 @@ export default function LayerNewEntry() {
           <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : `Save ${tab}`}</button>
         </div>
       </form>
+      </Panel>
     </div>
   );
 }

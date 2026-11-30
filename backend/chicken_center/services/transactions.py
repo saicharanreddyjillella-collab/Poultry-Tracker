@@ -16,7 +16,7 @@ from accounting.services import post_voucher, reverse_voucher
 from inventory.models import Item
 from inventory.services import record_movement, reverse_movements_for_voucher
 from ..models import Sale, SaleLine, Purchase, Collection, Payment, Expense, Shrinkage, BUSINESS
-from . import whatsapp as wa
+from core import whatsapp as wa
 
 
 def D(v):

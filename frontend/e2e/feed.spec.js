@@ -33,7 +33,7 @@ test('the mill sees it and marks it sent — no other order controls', async ({ 
   await loginAs(page, 'mill', '/feed');
   for (const b of ['+ Order Feed', 'Transfer Feed', 'Update Rate', 'Cancel'])
     await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0);
-  const row = ordersTable(page).locator('tr', { hasText: '33' });
+  const row = ordersTable(page).locator('tr', { hasText: 'Lakshmi Farm' }).filter({ has: page.locator('td', { hasText: /^33$/ }) });
   await row.getByRole('button', { name: 'Mark Sent' }).click();
   await expect(row).toContainText(/sent/i);
   const o = (await api(request, 'admin', 'GET', '/feed-orders/')).body.find(x => x.quantity_bags === 33);
@@ -49,7 +49,7 @@ test('a dispatched order can no longer be changed by the supervisor', async ({ r
 test('supervisor receives it and farm stock goes up', async ({ page, request }) => {
   const before = (await api(request, 'admin', 'GET', '/feed-stock/')).body.find(s => s.farm_name?.includes('Lakshmi') || s.farm_code === 'A1');
   await loginAs(page, 'sup_a', '/feed');
-  const row = ordersTable(page).locator('tr', { hasText: '33' });
+  const row = ordersTable(page).locator('tr', { hasText: 'Lakshmi Farm' }).filter({ has: page.locator('td', { hasText: /^33$/ }) });
   await row.getByRole('button', { name: 'Confirm Delivery' }).click();
   const confirm = page.getByRole('button', { name: /Confirm|Yes/ });
   if (await confirm.count()) await confirm.first().click();

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+
 import { layerAPI, inventoryAPI, getErrorMessage } from '../api/client';
-import brand from '../config/brand';
+import { Panel } from '../components/ui';
+import { fmtDate } from '../utils/format';
 import { todayISO } from '../utils/dates';
 
 const BIZ = { business: 'layer' };
@@ -14,7 +15,6 @@ export default function LayerFeedMill() {
   const [inputs, setInputs] = useState([{ item: '', qty_kg: '', cost: '' }]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
   const [stock, setStock] = useState([]);
   const load = () => {
@@ -50,24 +50,23 @@ export default function LayerFeedMill() {
     } catch (err) { setError(getErrorMessage(err)); }
   };
 
-  if (loading) return <div className="loading">Loading…</div>;
+  if (loading) return <p className="muted page">Loading…</p>;
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <button className="back-link" onClick={() => navigate('/layer')}>&larr; {brand.layerShort}</button>
           <h1>Feed Mill</h1>
-          <p className="farm-meta">Convert raw materials into feed — batch cost carries to flocks</p>
+          <p className="farm-meta">Turn raw materials into feed — each batch's cost per kg carries to the flocks it feeds.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setShow(!show)}>+ New Batch</button>
       </div>
 
-      {error && <div className="error-msg">{error}</div>}
+      {error && <div className="error-msg" role="alert">{error}</div>}
 
       {show && (
-        <form onSubmit={submit} className="form-card" style={{ maxWidth: 640, marginBottom: '1.5rem' }}>
-          <h3>Production Batch</h3>
+        <Panel title="Production batch">
+        <form onSubmit={submit} className="panel-body" style={{ maxWidth: 680 }}>
           <div className="form-row">
             <div className="form-group"><label>Date *</label><input type="date" value={form.date} max={todayISO()} onChange={e => setForm({ ...form, date: e.target.value })} required /></div>
             <div className="form-group">
@@ -117,41 +116,51 @@ export default function LayerFeedMill() {
             <button type="submit" className="btn btn-primary">Save Batch</button>
           </div>
         </form>
+        </Panel>
       )}
 
       {stock.length > 0 && (
-        <>
-          <h3>Feed Stock on Hand</h3>
-          <div className="table-wrapper" style={{ maxWidth: 480, marginBottom: '1.5rem' }}>
-            <table className="report-table">
-              <thead><tr><th>Feed</th><th>Produced</th><th>Sent</th><th>On hand</th></tr></thead>
+        <Panel title="Feed in stock">
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead><tr><th>Feed</th><th className="r">Produced</th><th className="r">Sent to flocks</th><th className="r">On hand</th></tr></thead>
               <tbody>
                 {stock.map(s => (
-                  <tr key={s.item_id}><td>{s.name}</td><td>{fmt(s.produced_kg)} kg</td><td>{fmt(s.sent_kg)} kg</td><td className={s.on_hand_kg < 0 ? 'text-danger' : ''}><strong>{fmt(s.on_hand_kg)} kg</strong></td></tr>
+                  <tr key={s.item_id}>
+                    <td className="cell-main"><span className="cell-title">{s.name}</span></td>
+                    <td data-label="Produced" className="r num">{fmt(s.produced_kg)} kg</td>
+                    <td data-label="Sent to flocks" className="r num">{fmt(s.sent_kg)} kg</td>
+                    <td data-label="On hand" className={`r num ${s.on_hand_kg < 0 ? 'tone-danger' : ''}`}><strong>{fmt(s.on_hand_kg)} kg</strong></td>
+                  </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </>
+        </Panel>
       )}
 
-      <h3>Batches</h3>
-      {batches.length ? (
-        <div className="table-wrapper">
-          <table className="report-table">
-            <thead><tr><th>Date</th><th>Feed</th><th>Output</th><th>Materials</th><th>Overhead</th><th>Total</th><th>Cost/kg</th></tr></thead>
-            <tbody>
-              {batches.map(b => (
-                <tr key={b.id} className={b.is_reversed ? 'row-reversed' : ''}>
-                  <td>{b.date}</td><td>{b.feed_name}</td><td>{fmt(b.output_kg)} kg</td>
-                  <td>₹{fmt(b.materials_cost)}</td><td>₹{fmt(b.overhead_cost)}</td>
-                  <td>₹{fmt(b.total_cost)}</td><td><strong>₹{fmt(b.cost_per_kg)}</strong></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="farm-meta">No feed batches yet. Add stock items (materials + feed) under Masters first.</p>}
+      <Panel title="Batches">
+        {batches.length ? (
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead><tr><th>Feed</th><th>Date</th><th className="r">Output</th><th className="r">Materials</th><th className="r">Overhead</th><th className="r">Total</th><th className="r">Cost/kg</th></tr></thead>
+              <tbody>
+                {batches.map(b => (
+                  <tr key={b.id} className={b.is_reversed ? 'row-reversed' : ''}>
+                    <td className="cell-main"><span className="cell-title">{b.feed_name}</span>{b.is_reversed && <span className="muted"> · reversed</span>}</td>
+                    <td data-label="Date">{fmtDate(b.date)}</td>
+                    <td data-label="Output" className="r num">{fmt(b.output_kg)} kg</td>
+                    <td data-label="Materials" className="r num">₹{fmt(b.materials_cost)}</td>
+                    <td data-label="Overhead" className="r num">₹{fmt(b.overhead_cost)}</td>
+                    <td data-label="Total" className="r num">₹{fmt(b.total_cost)}</td>
+                    <td data-label="Cost/kg" className="r num"><strong>₹{fmt(b.cost_per_kg)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="panel-body muted">No feed batches yet. Add stock items (materials and feed) under Masters first.</p>}
+      </Panel>
     </div>
   );
 }

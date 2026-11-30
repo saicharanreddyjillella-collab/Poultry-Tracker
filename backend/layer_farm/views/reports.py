@@ -43,27 +43,59 @@ def flock_summary(request, flock_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def dashboard(request):
-    """Overview across all layer flocks."""
-    flocks = LayerFlock.objects.select_related('farm').all()
+    """Overview across all layer flocks, plus today's picture: which flocks still need
+    today's entry, eggs and laying % today, and the last 14 days of eggs."""
+    from datetime import timedelta
+    from django.db.models import Sum
+    from django.utils import timezone
+    from ..models import DailyEntry
+    today = timezone.localdate()
+    flocks = list(LayerFlock.objects.select_related('farm').all())
+    latest = {}
+    for e in DailyEntry.objects.filter(flock__in=flocks).select_related('created_by').order_by('flock_id', '-date'):
+        latest.setdefault(e.flock_id, e)
     rows = []
     tot_cost = tot_rev = Decimal('0')
-    tot_birds = 0
+    tot_birds = eggs_today = due = done = 0
     for f in flocks:
+        last = latest.get(f.id)
+        live = f.live_birds
+        entry_today = bool(last and last.date == today)
+        active = f.status == 'ACTIVE'
+        if active and f.placement_date < today:
+            due += 1
+            done += entry_today
+        lay_today = round(last.eggs / live * 100, 1) if entry_today and live > 0 else None
+        by = (last.created_by.get_full_name() or last.created_by.username) if last and last.created_by else None
         rows.append({
-            'flock_id': f.id, 'flock_name': f.name, 'farm_name': f.farm.name,
-            'status': f.status, 'age_days': f.age_days, 'live_birds': f.live_birds,
+            'flock_id': f.id, 'flock_name': f.name, 'farm_name': f.farm.name, 'farm_code': f.farm.code,
+            'status': f.status, 'age_days': f.age_days, 'age_weeks': f.age_days // 7, 'live_birds': live,
             'total_cost': f.total_cost, 'egg_revenue': f.egg_revenue,
             'net_position': f.egg_revenue - f.total_cost,
             'egg_stock': f.egg_stock,
+            'entry_today': entry_today,
+            'last_entry': str(last.date) if last else None, 'last_entry_by': by,
+            'eggs_today': last.eggs if entry_today else None, 'laying_pct_today': lay_today,
         })
         tot_cost += f.total_cost
         tot_rev += f.egg_revenue
-        if f.status == 'ACTIVE':
-            tot_birds += f.live_birds
+        if active:
+            tot_birds += live
+            if entry_today:
+                eggs_today += last.eggs
+    start = today - timedelta(days=13)
+    per_day = dict(DailyEntry.objects.filter(date__gte=start, date__lte=today)
+                   .values_list('date').annotate(t=Sum('eggs')))
+    trend = [per_day.get(start + timedelta(days=i), 0) for i in range(14)]
     return Response({
         'flocks': rows,
         'total_cost': tot_cost, 'total_revenue': tot_rev,
         'net_position': tot_rev - tot_cost, 'active_birds': tot_birds,
+        'today': str(today), 'eggs_today': eggs_today,
+        'laying_pct_today': round(eggs_today / tot_birds * 100, 1) if tot_birds and done else None,
+        'entries_today': {'done': done, 'due': due},
+        'egg_stock': sum(r['egg_stock'] for r in rows if r['status'] == 'ACTIVE'),
+        'trend_eggs': trend,
     })
 
 

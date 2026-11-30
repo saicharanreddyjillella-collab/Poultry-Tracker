@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { layerAPI } from '../api/client';
 import brand from '../config/brand';
+import { Chip, Panel, StatTile } from '../components/ui';
+import { fmtDate, fmtNum } from '../utils/format';
 
+const rupees = (n) => `₹${fmtNum(n)}`;
+
+/** Layer farm today: eggs and laying %, which flocks still need today's entry, and each flock's money. */
 export default function LayerDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -11,55 +16,87 @@ export default function LayerDashboard() {
     layerAPI.dashboard().then(r => { setData(r.data); setLoading(false); }).catch(() => setLoading(false));
   }, []);
 
-  const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '0';
+  if (loading) return <p className="muted page">Loading…</p>;
+  if (!data) return <div className="empty-state">Could not load the farm. Check the connection and refresh.</div>;
 
-  if (loading) return <div className="loading">Loading…</div>;
+  const entries = data.entries_today || { done: 0, due: 0 };
+  const left = Math.max(entries.due - entries.done, 0);
+  const trend = data.trend_eggs || [];
+  const eggs14 = trend.reduce((a, b) => a + b, 0);
+  const active = data.flocks.filter(f => f.status === 'ACTIVE');
+  const closed = data.flocks.filter(f => f.status !== 'ACTIVE');
 
   return (
-    <div className="page">
+    <div className="page dashboard">
       <div className="page-header">
         <div>
           <h1>{brand.layerName}</h1>
-          <p className="farm-meta">Per-flock cost &amp; egg production</p>
+          <p className="farm-meta">
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            {entries.due > 0 && <> · {entries.done} of {entries.due} daily entries done</>}
+          </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <Link to="/layer/new" className="btn btn-primary">+ New Entry</Link>
-          <Link to="/layer/flocks" className="btn btn-secondary">Flocks</Link>
-          <Link to="/layer/feed" className="btn btn-secondary">Feed Mill</Link>
-          <Link to="/layer/reports" className="btn btn-secondary">Reports</Link>
-          <Link to="/layer/masters" className="btn btn-secondary">Masters</Link>
+        <div className="header-actions">
+          <Link to="/layer/new" className="btn btn-secondary">Sales &amp; purchases</Link>
+          <Link to="/layer/entry" className="btn btn-primary">Daily entry</Link>
         </div>
       </div>
 
-      <div className="stats-grid stats-grid-wide">
-        <div className="stat-card"><span className="stat-label">Total Cost (all flocks)</span><span className="stat-value">₹{fmt(data?.total_cost)}</span></div>
-        <div className="stat-card"><span className="stat-label">Total Egg Revenue</span><span className="stat-value text-ok">₹{fmt(data?.total_revenue)}</span></div>
-        <div className="stat-card"><span className="stat-label">Net Position</span><span className={`stat-value ${data?.net_position >= 0 ? 'text-ok' : 'text-danger'}`}>₹{fmt(data?.net_position)}</span></div>
-        <div className="stat-card"><span className="stat-label">Active Birds</span><span className="stat-value">{fmt(data?.active_birds)}</span></div>
+      <div className="stats-grid tiles">
+        <StatTile label="Eggs today" value={fmtNum(data.eggs_today)}
+                  note={`${fmtNum(eggs14)} in the last 14 days`} trend={trend} />
+        <StatTile label="Laying today" value={data.laying_pct_today ?? '—'} unit={data.laying_pct_today != null ? '%' : undefined}
+                  note={`${fmtNum(data.active_birds)} live birds`} />
+        <StatTile label="Daily entries" value={entries.done} unit={`of ${entries.due}`}
+                  note={left ? `${left} still to enter` : 'All entered'} tone={left ? 'warn' : 'ok'} />
+        <StatTile label="Eggs in stock" value={fmtNum(data.egg_stock)} note={`${fmtNum(Math.floor((data.egg_stock || 0) / 30))} trays`} />
+      </div>
+      <div className="stats-grid tiles">
+        <StatTile label="Cost so far" value={rupees(data.total_cost)} note="all flocks" />
+        <StatTile label="Egg sales" value={rupees(data.total_revenue)} />
+        <StatTile label="Net position" value={rupees(data.net_position)} tone={data.net_position >= 0 ? 'ok' : 'danger'} />
       </div>
 
-      <h3 style={{ marginTop: '1.5rem' }}>Flocks</h3>
-      {data?.flocks?.length ? (
-        <div className="table-wrapper">
-          <table className="report-table">
-            <thead><tr><th>Flock</th><th>Farm</th><th>Status</th><th>Age</th><th>Live birds</th><th>Cost</th><th>Egg Revenue</th><th>Net</th></tr></thead>
-            <tbody>
-              {data.flocks.map(f => (
-                <tr key={f.flock_id}>
-                  <td><Link to={`/layer/flocks/${f.flock_id}`}>{f.flock_name}</Link></td>
-                  <td>{f.farm_name}</td>
-                  <td><span className={`wa-badge ${f.status === 'ACTIVE' ? 'wa-sent' : 'wa-disabled'}`}>{f.status}</span></td>
-                  <td>{f.age_days}d</td>
-                  <td>{fmt(f.live_birds)}</td>
-                  <td>₹{fmt(f.total_cost)}</td>
-                  <td className="text-ok">₹{fmt(f.egg_revenue)}</td>
-                  <td className={f.net_position >= 0 ? 'text-ok' : 'text-danger'}>₹{fmt(f.net_position)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="farm-meta">No flocks yet. <Link to="/layer/flocks">Add a flock →</Link></p>}
+      <Panel title="Flocks" actions={<Link to="/layer/flocks" className="panel-link">All flocks →</Link>}>
+        {active.length === 0 ? (
+          <div className="panel-body empty-inline">
+            <p>No active flocks.</p>
+            <Link to="/layer/flocks" className="btn btn-secondary">Add a flock</Link>
+          </div>
+        ) : (
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone">
+              <thead>
+                <tr><th>Flock</th><th className="r">Age</th><th className="r">Live birds</th><th className="r">Eggs today</th>
+                  <th className="r">Laying %</th><th className="r">In stock</th><th className="r">Net</th><th>Today</th></tr>
+              </thead>
+              <tbody>
+                {active.map(f => (
+                  <tr key={f.flock_id}>
+                    <td className="cell-main"><Link to={`/layer/flocks/${f.flock_id}`} className="cell-title">{f.flock_name}</Link> <span className="muted">{f.farm_name}</span></td>
+                    <td data-label="Age" className="r num">{f.age_weeks} wk</td>
+                    <td data-label="Live birds" className="r num">{fmtNum(f.live_birds)}</td>
+                    <td data-label="Eggs today" className="r num">{f.eggs_today != null ? fmtNum(f.eggs_today) : '—'}</td>
+                    <td data-label="Laying %" className="r num">{f.laying_pct_today ?? '—'}</td>
+                    <td data-label="In stock" className="r num">{fmtNum(f.egg_stock)}</td>
+                    <td data-label="Net" className={`r num ${f.net_position >= 0 ? 'tone-ok' : 'tone-danger'}`}>{rupees(f.net_position)}</td>
+                    <td className="cell-action">
+                      {f.entry_today ? <Chip tone="ok">Done{f.last_entry_by ? ` · ${f.last_entry_by}` : ''}</Chip>
+                        : <Link to="/layer/entry" className="action-link"><Chip tone="warn">Enter today</Chip></Link>}
+                      {!f.entry_today && f.last_entry && <div className="cell-sub">last {fmtDate(f.last_entry, true)}</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {closed.length > 0 && (
+          <p className="panel-foot">Closed: {closed.map((f, i) => (
+            <span key={f.flock_id}>{i > 0 && ', '}<Link to={`/layer/flocks/${f.flock_id}`}>{f.flock_name}</Link></span>
+          ))}</p>
+        )}
+      </Panel>
     </div>
   );
 }

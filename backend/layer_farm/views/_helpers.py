@@ -1,5 +1,5 @@
 from rest_framework.response import Response
-from datetime import date as date_cls
+from django.utils import timezone
 
 
 def err(e):
@@ -10,4 +10,5 @@ def err(e):
 
 
 def today_or(d):
-    return d or date_cls.today()
+    # The farm's day (IST), not the server's clock (UTC) — BUG-032.
+    return d or timezone.localdate()

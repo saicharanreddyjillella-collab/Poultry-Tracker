@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+
 import { accountingAPI, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ConfirmModal from '../components/ConfirmModal';
-import brand from '../config/brand';
+import { Panel, StatTile } from '../components/ui';
+import { fmtDate } from '../utils/format';
 import { todayISO } from '../utils/dates';
 
 const BIZ = 'layer';
@@ -16,7 +17,6 @@ export default function LayerDayClose() {
   const [loading, setLoading] = useState(true);
   const [confirm, setConfirm] = useState({ open: false });
   const { isAdmin } = useAuth();
-  const navigate = useNavigate();
 
   const load = () => {
     accountingAPI.bookLock({ business: BIZ }).then(r => { setClosedThrough(r.data.closed_through); setLoading(false); }).catch(() => setLoading(false));
@@ -39,26 +39,25 @@ export default function LayerDayClose() {
     message: 'Removes the lock so past days can be edited again. Use only for a genuine correction. Continue?',
     onConfirm: () => { setConfirm({ open: false }); apply(null, 'Books re-opened.'); } });
 
-  if (loading) return <div className="loading">Loading…</div>;
+  if (loading) return <p className="muted page">Loading…</p>;
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <button className="back-link" onClick={() => navigate('/layer')}>&larr; {brand.layerShort}</button>
           <h1>Day Close</h1>
+          <p className="farm-meta">Closing the books locks every transaction up to a date, so past days can't be changed. Only an admin can close or re-open.</p>
         </div>
       </div>
 
       {error && <div className="error-msg">{error}</div>}
       {ok && <div className="alert-banner alert-banner-success">{ok}</div>}
 
-      <div className="form-card" style={{ maxWidth: 520 }}>
-        <p className="farm-meta" style={{ marginBottom: '1rem' }}>Closing the books locks all transactions up to a chosen date so past days can't be changed. Only an admin can close or re-open.</p>
-        <div className="stat-card" style={{ marginBottom: '1rem' }}>
-          <span className="stat-label">Currently closed through</span>
-          <span className="stat-value">{closedThrough || 'Open (nothing locked)'}</span>
-        </div>
+      <div className="stats-grid tiles">
+        <StatTile label="Closed through" value={closedThrough ? fmtDate(closedThrough) : 'Open'} note={closedThrough ? 'earlier days are locked' : 'nothing locked'} />
+      </div>
+      <Panel title="Close the books">
+      <div className="panel-body form-narrow">
         {isAdmin ? (
           <>
             <div className="form-group"><label>Close all transactions on or before</label><input type="date" value={pickDate} max={todayISO()} onChange={e => setPickDate(e.target.value)} /></div>
@@ -69,6 +68,7 @@ export default function LayerDayClose() {
           </>
         ) : <p className="farm-meta">Only an admin can change the day-close.</p>}
       </div>
+      </Panel>
 
       <ConfirmModal open={confirm.open} title={confirm.title} message={confirm.message} danger confirmText="Yes" onConfirm={confirm.onConfirm} onCancel={() => setConfirm({ open: false })} />
     </div>

@@ -53,8 +53,8 @@ class LayerFlock(models.Model):
     # ─── derived figures ───
     @property
     def age_days(self):
-        from datetime import date
-        return (date.today() - self.placement_date).days
+        from django.utils import timezone
+        return (timezone.localdate() - self.placement_date).days
 
     @property
     def total_mortality(self):

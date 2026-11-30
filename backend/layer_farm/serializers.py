@@ -94,10 +94,34 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
 
 class DailyEntrySerializer(serializers.ModelSerializer):
+    entered_by = serializers.SerializerMethodField()
+
     class Meta:
         model = DailyEntry
         fields = ['id', 'flock', 'date', 'eggs', 'broken', 'feed_kg',
-                  'mortality', 'culls', 'note', 'created_at']
+                  'mortality', 'culls', 'note', 'created_at', 'entered_by']
+
+    def get_entered_by(self, obj):
+        u = obj.created_by
+        return (u.get_full_name() or u.username) if u else None
+
+    def validate(self, attrs):
+        flock = attrs.get('flock') or getattr(self.instance, 'flock', None)
+        d = attrs.get('date') or getattr(self.instance, 'date', None)
+        from django.utils import timezone
+        if d and d > timezone.localdate():
+            raise serializers.ValidationError({'date': 'Date cannot be in the future.'})
+        if flock and d and d < flock.placement_date:
+            raise serializers.ValidationError({'date': f'Date is before the flock was placed ({flock.placement_date}).'})
+        if flock and flock.status != 'ACTIVE' and not self.instance:
+            raise serializers.ValidationError({'flock': 'This flock is closed.'})
+        eggs = attrs.get('eggs', 0) or 0
+        broken = attrs.get('broken', 0) or 0
+        if broken > eggs:
+            raise serializers.ValidationError({'broken': f'Broken ({broken}) cannot be more than eggs laid ({eggs}).'})
+        if flock and not self.instance and eggs > flock.live_birds:
+            raise serializers.ValidationError({'eggs': f'{eggs} eggs is more than the {flock.live_birds} live birds — a hen lays at most one a day.'})
+        return attrs
 
 
 class EggSaleSerializer(serializers.ModelSerializer):

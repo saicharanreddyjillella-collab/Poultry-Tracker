@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { inventoryAPI, accountingAPI, layerAPI, getErrorMessage } from '../api/client';
-import brand from '../config/brand';
 import { todayISO } from '../utils/dates';
 
 const BIZ = { business: 'layer' };
 const CASH_ACCS = [['CASH', 'Cash'], ['BANK', 'Bank'], ['UPI', 'UPI']];
 
 export default function LayerMasters() {
-  const [tab, setTab] = useState('Items');
+  const [tab, setTab] = useState('Stock Items');   // BUG-033: was 'Items', which matched no section
   const [editItemId, setEditItemId] = useState(null);
   const [editPartyId, setEditPartyId] = useState(null);
   const [ok, setOk] = useState('');
@@ -26,7 +24,6 @@ export default function LayerMasters() {
   const [partyForm, setPartyForm] = useState({ name: '', phone: '', email: '', address: '', state: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO() });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
   const load = () => {
     Promise.all([inventoryAPI.items(BIZ), inventoryAPI.units(), accountingAPI.parties(BIZ), inventoryAPI.stockGroups(BIZ)])
@@ -88,16 +85,16 @@ export default function LayerMasters() {
     <div className="page">
       <div className="page-header">
         <div>
-          <button className="back-link" onClick={() => navigate('/layer')}>&larr; {brand.layerShort}</button>
           <h1>Masters</h1>
+          <p className="farm-meta">Stock items, stock groups, vendors and egg traders, and opening balances.</p>
         </div>
       </div>
 
-      <div className="report-view-tabs" style={{ marginBottom: '1.25rem' }}>
+      <div className="filter-row"><span className="seg seg-wrap" role="group" aria-label="Section">
         {['Stock Items', 'Stock Groups', 'Vendors & Traders', 'Opening Balances'].map(t => (
-          <button key={t} className={`report-tab ${tab === t ? 'report-tab-active' : ''}`} onClick={() => { setTab(t); setError(''); setOk(''); }}>{t}</button>
+          <button key={t} type="button" className={`seg-btn ${tab === t ? 'on' : ''}`} aria-pressed={tab === t} onClick={() => { setTab(t); setError(''); setOk(''); }}>{t}</button>
         ))}
-      </div>
+      </span></div>
 
       {error && <div className="error-msg">{error}</div>}
       {ok && <div className="alert-banner alert-banner-success">{ok}</div>}
@@ -166,7 +163,7 @@ export default function LayerMasters() {
           )}
           {items.length ? (
             <div className="table-wrapper">
-              <table className="report-table">
+              <table className="data-table">
                 <thead><tr><th>Name</th><th>Group</th><th>Unit</th><th>Stock</th><th></th></tr></thead>
                 <tbody>
                   {items.map(it => (
@@ -200,7 +197,7 @@ export default function LayerMasters() {
             </form>
           )}
           <div className="table-wrapper" style={{ maxWidth: 520 }}>
-            <table className="report-table">
+            <table className="data-table">
               <thead><tr><th>Group</th><th>Items</th></tr></thead>
               <tbody>
                 {groups.map(g => (
@@ -253,7 +250,7 @@ export default function LayerMasters() {
           )}
           {parties.length ? (
             <div className="table-wrapper">
-              <table className="report-table">
+              <table className="data-table">
                 <thead><tr><th>Name</th><th>Type</th><th>Phone</th><th>Balance</th><th></th></tr></thead>
                 <tbody>
                   {parties.map(p => (

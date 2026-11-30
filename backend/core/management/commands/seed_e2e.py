@@ -120,6 +120,30 @@ class Command(BaseCommand):
                                   mortality_count=5, feed_bags={'BFP': 6})
         FeedOrder.objects.create(farm=B1, flock=fb1, feed_type='BSC', quantity_bags=25)        # pending
 
+        self._seed_layer(admin, today)
+
         self.stdout.write(self.style.SUCCESS(
             f'E2E data loaded: farms A1 A2(billed) A3(ready to bill) B1; users admin sup_a sup_b mill newbie; '
             f'flocks A1={fa1.id} A2={fa2.id} A3={fa3.id} B1={fb1.id}'))
+
+    def _seed_layer(self, admin, today):
+        """Layer Farm (when installed): two laying flocks — Batch-A entered up to yesterday,
+        Batch-B never entered — a closed flock, and an egg trader."""
+        from django.apps import apps
+        if not apps.is_installed('layer_farm'):
+            return
+        call_command('seed_accounts', verbosity=0)
+        from accounting.models import Account, Party
+        from layer_farm.models import DailyEntry as LayerEntry, LayerFarm, LayerFlock
+        farm = LayerFarm.objects.create(name='Sai Ram Layers', code='SRL')
+        a = LayerFlock.objects.create(farm=farm, name='Batch-A', bird_count=1000, created_by=admin,
+                                      placement_date=today - datetime.timedelta(days=150))
+        LayerFlock.objects.create(farm=farm, name='Batch-B', bird_count=500, created_by=admin,
+                                  placement_date=today - datetime.timedelta(days=100))
+        LayerFlock.objects.create(farm=farm, name='Batch-2025', bird_count=800, status='CLOSED', created_by=admin,
+                                  placement_date=today - datetime.timedelta(days=600))
+        for back in range(5, 0, -1):
+            LayerEntry.objects.create(flock=a, date=today - datetime.timedelta(days=back), eggs=840 + back,
+                                      broken=5, feed_kg=Decimal('112'), mortality=1, created_by=admin)
+        Party.objects.create(name='Egg Trader', phone='', business='layer',
+                             control_account=Account.objects.get(code='DEBTORS'))
