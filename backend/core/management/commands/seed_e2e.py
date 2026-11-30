@@ -120,7 +120,10 @@ class Command(BaseCommand):
                                   mortality_count=5, feed_bags={'BFP': 6})
         FeedOrder.objects.create(farm=B1, flock=fb1, feed_type='BSC', quantity_bags=25)        # pending
 
-        self._seed_layer(admin, today)
+        if self._seed_layer(admin, today):
+            meena, _ = user('meena', 'staff', first='Meena')          # Layer Farm manager, no Feeds
+            from core.models import AppRole
+            AppRole.objects.create(user=meena, app='layer', role='manager')
 
         self.stdout.write(self.style.SUCCESS(
             f'E2E data loaded: farms A1 A2(billed) A3(ready to bill) B1; users admin sup_a sup_b mill newbie; '
@@ -131,7 +134,7 @@ class Command(BaseCommand):
         Batch-B never entered — a closed flock, and an egg trader."""
         from django.apps import apps
         if not apps.is_installed('layer_farm'):
-            return
+            return False
         call_command('seed_accounts', verbosity=0)
         from accounting.models import Account, Party
         from layer_farm.models import DailyEntry as LayerEntry, LayerFarm, LayerFlock
@@ -147,3 +150,4 @@ class Command(BaseCommand):
                                       broken=5, feed_kg=Decimal('112'), mortality=1, created_by=admin)
         Party.objects.create(name='Egg Trader', phone='', business='layer',
                              control_account=Account.objects.get(code='DEBTORS'))
+        return True

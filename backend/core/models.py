@@ -40,6 +40,7 @@ ROLE_CHOICES = [
     ('admin', 'Admin'),
     ('supervisor', 'Supervisor'),
     ('plant', 'Feed Plant'),
+    ('staff', 'App staff'),          # no Feeds access; works only in the apps given by AppRole
 ]
 
 
@@ -1322,3 +1323,20 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action} {self.model}#{self.object_id} by {self.actor_username or 'system'}"
+
+
+class AppRole(models.Model):
+    """A user's role in one app (shared core, any app). The company admin (UserProfile.role
+    'admin') is the owner of every app and needs no row here. See core/app_access.py."""
+    APP_CHOICES = [('layer', 'Layer Farm'), ('chicken', 'Chicken Center')]
+    ROLE_CHOICES = [('manager', 'Manager')]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='app_roles')
+    app = models.CharField(max_length=20, choices=APP_CHOICES)
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'app')
+
+    def __str__(self):
+        return f"{self.user.username}: {self.role} in {self.app}"

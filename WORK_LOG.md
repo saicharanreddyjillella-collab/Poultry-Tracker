@@ -1170,3 +1170,24 @@ settings admin-only; plant user = feed only.
   reloading (cleared after reload) — now cleared as soon as the save succeeds.
 - Tests: backend layer_farm/tests/test_sheds.py (10); e2e layer-sheds.spec (5).
   Backend, vitest 63, e2e 153 green.
+
+### Layer Phase 1 · step 2 — Roles per app (C1, shared core)  ✅ DONE
+- New shared model AppRole (user, app, role) + core/app_access.py. The company
+  admin owns every app; anyone else opens an app only through an AppRole
+  (today: Layer manager). New global role "App staff" = no Feeds at all.
+- Layer manager (decided 30 Nov): daily entries, flocks, sales/purchases, feed
+  mill, masters, reports — money included. Owner only: undoing posted
+  transactions, opening balances, shed set-up, settings, day close, users.
+- Shared books (accounting/inventory) open to a manager only for their app's
+  business: a business must be named, and a party/item/stock group of another
+  business can't be read or changed. Units and account names stay open.
+- Users page: "App staff" role and a "Layer Farm access" choice; the list shows
+  each user's other apps. Single-app builds (release/layer) show Owner/Manager.
+- Screens: manager lands on /layer; Day Close, Settings, Switch Business hidden;
+  owner pages and Feeds pages send them back to /layer; Reverse and Opening
+  Balances hidden.
+- Note: the access checks live in the sign-in layer, so tests sign in with a
+  real token (force_authenticate would skip them).
+- Tests: core/tests/test_app_roles.py (20); e2e layer-roles.spec (5); e2e seed
+  adds a Layer manager (meena). Backend, vitest 63, e2e 158 green.
+- Bugs found: none.

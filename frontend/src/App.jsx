@@ -80,20 +80,33 @@ function ProtectedRoute({ children }) {
   if (user.role === 'plant' && !PLANT_PATHS.includes(location.pathname)) {
     return <Navigate to="/feed" replace />;
   }
+  // App staff (e.g. a Layer manager) have no Feeds screens: only the apps they hold a role in.
+  if (user.role === 'staff' && !location.pathname.startsWith('/layer') && location.pathname !== '/change-password') {
+    if (user.app_roles?.layer) return <Navigate to="/layer" replace />;
+    return <div className="page empty-state"><p>No app has been opened for {user.username} yet. Ask the admin for access.</p></div>;
+  }
   return children;
 }
 
 // "/" is the business switcher (Feeds / Chicken Center / Layer Farm) — the other
 // businesses are admin-only, so everyone else goes straight to Feeds.
 function HomeRoute() {
-  const { isAdmin } = useAuth();
-  return isAdmin ? <Landing /> : <Navigate to="/feeds" replace />;
+  const { isAdmin, user } = useAuth();
+  if (isAdmin) return <Landing />;
+  return <Navigate to={user?.role === 'staff' ? (user.app_roles?.layer ? '/layer' : '/change-password') : '/feeds'} replace />;
+}
+
+// Layer Farm: the owner (admin) and anyone given a Layer role (manager). Owner-only pages pass ownerOnly.
+function LayerRoute({ children, ownerOnly }) {
+  const { user, isAdmin, appRole } = useAuth();
+  if (user && !(ownerOnly ? isAdmin : appRole('layer'))) return <Navigate to={appRole('layer') ? '/layer' : '/'} replace />;
+  return <ProtectedRoute>{children}</ProtectedRoute>;
 }
 
 // Business-sensitive pages (owner P&L, break-even, feed forecast): admin only.
 function AdminRoute({ children }) {
   const { user, isAdmin } = useAuth();
-  if (user && !isAdmin) return <Navigate to={user.role === 'plant' ? '/feed' : '/feeds'} replace />;
+  if (user && !isAdmin) return <Navigate to={user.role === 'plant' ? '/feed' : user.role === 'staff' ? '/' : '/feeds'} replace />;
   return <ProtectedRoute>{children}</ProtectedRoute>;
 }
 
@@ -157,6 +170,7 @@ function ChickenShell({ children }) {
 }
 
 function LayerShell({ children }) {
+  const { isAdmin } = useAuth();
   const groups = [
     { label: 'Farm', links: [
       { to: '/layer', label: 'Today', icon: 'today', end: true },
@@ -169,9 +183,11 @@ function LayerShell({ children }) {
       { to: '/layer/transactions', label: 'Transactions', icon: 'entry' },
       { to: '/layer/masters', label: 'Masters', icon: 'ledger' },
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
-      { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
-      { to: '/layer/settings', label: 'Settings', icon: 'settings' },
-      { to: '/', label: 'Switch Business', icon: 'switch', end: true },
+      ...(isAdmin ? [                                   // owner only
+        { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
+        { to: '/layer/settings', label: 'Settings', icon: 'settings' },
+        { to: '/', label: 'Switch Business', icon: 'switch', end: true },
+      ] : []),
     ] },
   ];
   // Phones: today, flocks, the daily entry in the middle, and sales/purchases.
@@ -253,17 +269,17 @@ function AppRoutes() {
           <Route path="/chicken/sales-summary" element={<AdminRoute><ChickenSalesSummary /></AdminRoute>} />
 
           {/* Sai Ram Layer Farm */}
-          <Route path="/layer" element={<AdminRoute><LayerDashboard /></AdminRoute>} />
-          <Route path="/layer/flocks" element={<AdminRoute><LayerFlocks /></AdminRoute>} />
-          <Route path="/layer/flocks/:id" element={<AdminRoute><LayerFlockDetail /></AdminRoute>} />
-          <Route path="/layer/new" element={<AdminRoute><LayerNewEntry /></AdminRoute>} />
-          <Route path="/layer/entry" element={<AdminRoute><LayerQuickEntry /></AdminRoute>} />
-          <Route path="/layer/settings" element={<AdminRoute><LayerSettings /></AdminRoute>} />
-          <Route path="/layer/feed" element={<AdminRoute><LayerFeedMill /></AdminRoute>} />
-          <Route path="/layer/transactions" element={<AdminRoute><LayerTransactions /></AdminRoute>} />
-          <Route path="/layer/masters" element={<AdminRoute><LayerMasters /></AdminRoute>} />
-          <Route path="/layer/reports" element={<AdminRoute><LayerReports /></AdminRoute>} />
-          <Route path="/layer/day-close" element={<AdminRoute><LayerDayClose /></AdminRoute>} />
+          <Route path="/layer" element={<LayerRoute><LayerDashboard /></LayerRoute>} />
+          <Route path="/layer/flocks" element={<LayerRoute><LayerFlocks /></LayerRoute>} />
+          <Route path="/layer/flocks/:id" element={<LayerRoute><LayerFlockDetail /></LayerRoute>} />
+          <Route path="/layer/new" element={<LayerRoute><LayerNewEntry /></LayerRoute>} />
+          <Route path="/layer/entry" element={<LayerRoute><LayerQuickEntry /></LayerRoute>} />
+          <Route path="/layer/settings" element={<LayerRoute ownerOnly><LayerSettings /></LayerRoute>} />
+          <Route path="/layer/feed" element={<LayerRoute><LayerFeedMill /></LayerRoute>} />
+          <Route path="/layer/transactions" element={<LayerRoute><LayerTransactions /></LayerRoute>} />
+          <Route path="/layer/masters" element={<LayerRoute><LayerMasters /></LayerRoute>} />
+          <Route path="/layer/reports" element={<LayerRoute><LayerReports /></LayerRoute>} />
+          <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
         </Routes>
         </ErrorBoundary>
   );

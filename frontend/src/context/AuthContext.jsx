@@ -53,6 +53,8 @@ export function AuthProvider({ children }) {
 
   const isAdmin = user?.role === 'admin';
   const isPlant = user?.role === 'plant';
+  // Role in another app ('admin' for the owner, e.g. 'manager'), or undefined: core/app_access.py.
+  const appRole = (app) => (isAdmin ? 'admin' : user?.app_roles?.[app]);
   // Day-to-day data (entries, sales, medicines, feed, bills): any supervisor, any farm —
   // they cover for each other. Regions only set the default scope of dashboards/reports.
   const canEditFarm = () => isAdmin || user?.role === 'supervisor';
@@ -60,7 +62,7 @@ export function AuthProvider({ children }) {
   const canManageFarm = (farmId) => isAdmin || !!user?.assigned_farm_ids?.includes(farmId);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, updateUser, loading, isAdmin, isPlant, canEditFarm, canManageFarm }}>
+    <AuthContext.Provider value={{ user, login, logout, updateUser, loading, isAdmin, isPlant, appRole, canEditFarm, canManageFarm }}>
       {children}
     </AuthContext.Provider>
   );
