@@ -83,5 +83,6 @@ def rule_settings(request):
             row.value, row.updated_by = value, request.user
             row.save()
     values = app_settings.all_values()
+    app = request.query_params.get('app', 'feeds')      # each app's Settings page asks for its own
     return Response([{**{k: v for k, v in spec.items()}, 'key': key, 'value': values[key]}
-                     for key, spec in app_settings.SETTINGS.items()])
+                     for key, spec in app_settings.SETTINGS.items() if app_settings.app_of(key) == app])

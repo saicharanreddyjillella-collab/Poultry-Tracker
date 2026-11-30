@@ -24,13 +24,17 @@ export default function LayerQuickEntry() {
   const load = () => layerAPI.dashboard().then(r => { setData(r.data); return r.data; }).catch(() => { setData({ flocks: [] }); return null; });
   useEffect(() => { load(); }, []);
 
-  const today = data?.today;
-  const rows = (data?.flocks || []).filter(f => f.status === 'ACTIVE');
-  const isDue = (f) => !f.entry_today && (!today || f.age_days >= 1);
-  const due = rows.filter(isDue);
+  // One card per flock, or per shed when the flock is tracked by shed.
+  const unitsOf = (flocks) => flocks.filter(f => f.status === 'ACTIVE' && f.age_days >= 1).flatMap(f => (f.sheds?.length
+    ? f.sheds.map(sh => ({ ...f, key: `${f.flock_id}-${sh.shed}`, shed: sh.shed, shed_name: sh.name, live_birds: sh.live_birds,
+      entry_today: sh.entry_today, last_entry_by: sh.entered_by, eggs_today: sh.eggs_today, laying_pct_today: sh.laying_pct_today }))
+    : [{ ...f, key: String(f.flock_id), shed: null }]));
+  const rows = unitsOf(data?.flocks || []);
+  const due = rows.filter(f => !f.entry_today);
   const done = rows.filter(f => f.entry_today);
+  const title = (f) => (f.shed_name ? `${f.flock_name} · ${f.shed_name}` : f.flock_name);
 
-  const start = (f) => { setOpen(f.flock_id); setForm(blank()); setError(''); };
+  const start = (f) => { setOpen(f.key); setForm(blank()); setError(''); };
 
   const save = async (e, f) => {
     e.preventDefault();
@@ -38,13 +42,13 @@ export default function LayerQuickEntry() {
     const n = (v) => (v === '' ? 0 : v);
     try {
       await layerAPI.createDailyEntry({
-        flock: f.flock_id, date: todayISO(),
+        flock: f.flock_id, date: todayISO(), ...(f.shed ? { shed: f.shed } : {}),
         eggs: n(form.eggs), broken: n(form.broken), feed_kg: n(form.feed_kg), mortality: n(form.mortality), culls: n(form.culls),
       });
       const fresh = await load();
-      const next = (fresh?.flocks || []).find(x => x.status === 'ACTIVE' && !x.entry_today && x.age_days >= 1);
+      const next = unitsOf(fresh?.flocks || []).find(x => !x.entry_today);
       if (next) start(next); else setOpen(null);
-      setJustSaved(f.flock_name);
+      setJustSaved(title(f));
     } catch (err) {
       const d = err.response?.data;
       setError(d && typeof d === 'object' && !d.detail ? Object.values(d).flat().join(' ') : getErrorMessage(err));
@@ -53,16 +57,16 @@ export default function LayerQuickEntry() {
   };
 
   const card = (f) => {
-    const isOpen = open === f.flock_id;
+    const isOpen = open === f.key;
     return (
-      <li key={f.flock_id} className={`qe-card ${isOpen ? 'open' : ''}`}>
+      <li key={f.key} className={`qe-card ${isOpen ? 'open' : ''}`}>
         <button type="button" className="qe-head" aria-expanded={isOpen} onClick={() => (isOpen ? setOpen(null) : !f.entry_today && start(f))}>
-          <span className="qe-farm"><strong>{f.flock_name}</strong> <span className="muted">{f.farm_name} · {f.age_weeks} wk · {fmtNum(f.live_birds)} birds</span></span>
+          <span className="qe-farm"><strong>{title(f)}</strong> <span className="muted">{f.farm_name} · {f.age_weeks} wk · {fmtNum(f.live_birds)} birds</span></span>
           {f.entry_today ? <Chip tone="ok">Done{f.last_entry_by ? ` · ${f.last_entry_by}` : ''}</Chip> : <Chip tone="warn">Due</Chip>}
         </button>
-        {f.entry_today && <p className="qe-done muted small">{fmtNum(f.eggs_today)} eggs · {f.laying_pct_today}% laying</p>}
+        {f.entry_today && f.eggs_today != null && <p className="qe-done muted small">{fmtNum(f.eggs_today)} eggs{f.laying_pct_today != null ? ` · ${f.laying_pct_today}% laying` : ''}</p>}
         {isOpen && (
-          <form className="qe-form" onSubmit={e => save(e, f)} aria-label={`Entry for ${f.flock_name}`}>
+          <form className="qe-form" onSubmit={e => save(e, f)} aria-label={`Entry for ${title(f)}`}>
             <div className="qe-grid qe-grid-3">
               {FIELDS.map(([k, label, mode], i) => (
                 <label key={k}>{label}<input inputMode={mode} value={form[k]} autoFocus={i === 0} placeholder="0"

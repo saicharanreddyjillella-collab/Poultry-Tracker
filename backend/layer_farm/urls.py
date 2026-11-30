@@ -4,6 +4,8 @@ from . import views
 
 router = DefaultRouter()
 router.register('farms', views.FarmViewSet)
+router.register('sheds', views.ShedViewSet)
+router.register('shed-transfers', views.ShedTransferViewSet)
 router.register('flocks', views.FlockViewSet)
 router.register('daily-entries', views.DailyEntryViewSet)
 

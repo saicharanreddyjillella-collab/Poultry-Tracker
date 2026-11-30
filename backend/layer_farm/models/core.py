@@ -33,6 +33,24 @@ class LayerFarm(models.Model):
         return f"{self.code} — {self.name}"
 
 
+class Shed(models.Model):
+    """A shed (house) on a layer farm. The admin adds as many as the farm has.
+    Daily figures are kept per shed and rolled up to the flock and the farm."""
+    farm = models.ForeignKey(LayerFarm, on_delete=models.PROTECT, related_name='sheds')
+    name = models.CharField(max_length=60)
+    capacity = models.PositiveIntegerField(default=0, help_text="Birds the shed holds (cages); 0 = not set")
+    active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['farm__name', 'sort_order', 'name']
+        unique_together = ('farm', 'name')
+
+    def __str__(self):
+        return f"{self.name} @ {self.farm.code}"
+
+
 class LayerFlock(models.Model):
     """One batch of layer birds. Costs accumulate here; eggs/sales too."""
     STATUS = [('ACTIVE', 'Active'), ('CLOSED', 'Closed')]
@@ -68,6 +86,20 @@ class LayerFlock(models.Model):
     def live_birds(self):
         return self.bird_count - self.total_mortality - self.total_culls
 
+    def shed_birds(self):
+        """Live birds per shed: placed + moved in − moved out − deaths − culls.
+        Returns {shed_id: birds} for every shed this flock was placed in or moved to."""
+        out = {}
+        for fs in self.placements.all():
+            out[fs.shed_id] = out.get(fs.shed_id, 0) + fs.birds
+        for t in self.shed_transfers.all():
+            out[t.from_shed_id] = out.get(t.from_shed_id, 0) - t.birds
+            out[t.to_shed_id] = out.get(t.to_shed_id, 0) + t.birds
+        for row in self.daily_entries.values('shed_id').annotate(m=models.Sum('mortality'), c=models.Sum('culls')):
+            if row['shed_id'] is not None:
+                out[row['shed_id']] = out.get(row['shed_id'], 0) - (row['m'] or 0) - (row['c'] or 0)
+        return out
+
     @property
     def total_cost(self):
         """Everything accumulated against this flock (chicks + feed + med +
@@ -92,6 +124,37 @@ class LayerFlock(models.Model):
     @property
     def egg_revenue(self):
         return self.egg_sales.exclude(voucher__is_reversed=True).aggregate(t=models.Sum('amount'))['t'] or Decimal('0')
+
+
+class FlockShed(models.Model):
+    """Birds of a flock placed in a shed on placement (one row per shed)."""
+    flock = models.ForeignKey(LayerFlock, on_delete=models.CASCADE, related_name='placements')
+    shed = models.ForeignKey(Shed, on_delete=models.PROTECT, related_name='placements')
+    birds = models.PositiveIntegerField()
+
+    class Meta:
+        unique_together = ('flock', 'shed')
+
+    def __str__(self):
+        return f"{self.flock.name}: {self.birds} in {self.shed.name}"
+
+
+class ShedTransfer(models.Model):
+    """Birds of a flock moved from one shed to another."""
+    flock = models.ForeignKey(LayerFlock, on_delete=models.CASCADE, related_name='shed_transfers')
+    from_shed = models.ForeignKey(Shed, on_delete=models.PROTECT, related_name='transfers_out')
+    to_shed = models.ForeignKey(Shed, on_delete=models.PROTECT, related_name='transfers_in')
+    date = models.DateField()
+    birds = models.PositiveIntegerField()
+    note = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f"{self.birds} {self.flock.name}: {self.from_shed.name} → {self.to_shed.name}"
 
 
 class FlockCost(models.Model):
@@ -228,6 +291,8 @@ class DailyEntry(models.Model):
     """Per-flock production diary: eggs laid, feed consumed, mortality, culls,
     broken eggs. Drives laying %, feed/egg, egg stock."""
     flock = models.ForeignKey(LayerFlock, on_delete=models.CASCADE, related_name='daily_entries')
+    shed = models.ForeignKey(Shed, on_delete=models.PROTECT, null=True, blank=True, related_name='daily_entries',
+                             help_text="The shed these figures are for")
     date = models.DateField()
     eggs = models.PositiveIntegerField(default=0, help_text="Eggs laid (pieces)")
     broken = models.PositiveIntegerField(default=0)
@@ -240,7 +305,11 @@ class DailyEntry(models.Model):
 
     class Meta:
         ordering = ['-date', '-id']
-        unique_together = ('flock', 'date')
+        constraints = [
+            models.UniqueConstraint(fields=['flock', 'shed', 'date'], name='layer_entry_one_per_shed_day'),
+            models.UniqueConstraint(fields=['flock', 'date'], condition=models.Q(shed__isnull=True),
+                                    name='layer_entry_one_per_day_no_shed'),
+        ]
 
     def __str__(self):
         return f"{self.flock.name} {self.date}: {self.eggs} eggs"
