@@ -1298,3 +1298,26 @@ settings admin-only; plant user = feed only.
 - Deaths alert margin confirmed as the admin's setting (managers can't change it).
 - CI fix: regions.spec clicked "Region" and also matched "My regions" — exact match.
 - Tests: test_grading.py (+2); e2e layer-grading.spec (+1).
+
+### Layer Phase 2 · C10 — Receivables and payables (shared core)  ✅ DONE
+- accounting/services/receivables.py, for any app: a party's bills (vouchers
+  that put money on their account) and payments; a payment set against picked
+  bills (BillAllocation) counts there first, the rest pays the oldest bills.
+  Worked out on read, so reversing a voucher needs no clean-up.
+- Ageing per party: 0–30, 31–60, 60+ days, advance, total, overdue (past the
+  party's credit days), over credit limit. Receivable and payable sides.
+- Parties gain credit limit and credit days (only the owner sets them). A
+  Layer egg sale that would go over the limit is refused; the owner can allow it.
+- WhatsApp statement / payment reminder listing each open bill, signed with
+  the business's own name; shows the text and an "Open in WhatsApp" link while
+  WhatsApp isn't connected.
+- API: /api/accounting/reports/ageing/, parties/<id>/open-items/,
+  parties/<id>/statement/. Layer collections and payments take
+  `against: [{bill, amount}]`.
+- Layer screens: Accounts → "Who owes what" (ageing, open bills, statement,
+  reminder, owner's credit terms); Collection / Payment show the party's open
+  bills to set the money against.
+- Bugs found: recording a Layer collection crashed on Postgres (row lock on an
+  outer join: "FOR UPDATE cannot be applied to the nullable side of an outer
+  join") — collections couldn't be saved on the live database. Fixed.
+- Tests: accounting/tests/test_receivables.py (14); e2e layer-receivables.spec (3).

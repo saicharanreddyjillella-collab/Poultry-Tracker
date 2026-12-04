@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Sum as models_Sum
 from django.core.exceptions import ValidationError
 from accounting.models import Account, Party
-from accounting.services import post_voucher, reverse_voucher
+from accounting.services import post_voucher, reverse_voucher, allocate, check_credit
 from inventory.models import Item
 from inventory.services import record_movement, reverse_movements_for_voucher
 from ..models import (
@@ -284,7 +284,8 @@ def create_expense(*, date, account_code, amount, mode='CASH',
 
 # ───────────────────── EGG SALE + settlement ─────────────────────
 
-def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=None, grade=None):
+def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=None, grade=None,
+                    allow_over_limit=False):
     """Sell eggs (trays) to a trader, tagged to a flock and, when grading is on, a grade.
     Dr trader / Cr Egg Sales. Stock is checked for that grade (no grade = ungraded eggs)."""
     trays = D(trays); rate = D(rate_per_tray)
@@ -303,6 +304,7 @@ def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=N
             f"Only {available} {what} ({avail_trays} trays) in stock for {flock.name}. "
             f"Cannot sell {trays} trays." + ("" if grade or graded else " Record daily egg production first."))
     amount = (trays * rate).quantize(Decimal('0.01'))
+    check_credit(party, amount, allow_over=allow_over_limit)
 
     with transaction.atomic():
         v = post_voucher(
@@ -324,9 +326,9 @@ def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=N
     return sale
 
 
-def create_collection(*, party, date, amount, mode='CASH', note='', user=None):
-    """Money from a trader; settles egg-sale bills oldest-first; excess held
-    as advance; WhatsApp receipt."""
+def create_collection(*, party, date, amount, mode='CASH', note='', user=None, against=None):
+    """Money from a trader; settles the bills picked in `against` ([{bill: voucher id, amount}])
+    and then the rest oldest-first; excess held as advance; WhatsApp receipt."""
     amount = D(amount)
     if amount <= 0:
         raise ValidationError("Amount must be positive.")
@@ -344,11 +346,21 @@ def create_collection(*, party, date, amount, mode='CASH', note='', user=None):
             party=party, date=date, amount=amount, mode=mode, note=note,
             voucher=v, created_by=user,
         )
+        allocate(payment=v, party=party, against=against or [], user=user)
         remaining = amount
-        pending = (EggSale.objects
-                   .filter(party=party, status__in=['PENDING', 'PARTLY'])
-                   .exclude(voucher__is_reversed=True)
-                   .order_by('date', 'id').select_for_update())
+        picked = {int(a['bill']): D(a['amount']) for a in (against or []) if D(a['amount']) > 0}
+        pending = list(EggSale.objects
+                       .filter(party=party, status__in=['PENDING', 'PARTLY'])
+                       .exclude(voucher__is_reversed=True)
+                       .order_by('date', 'id').select_for_update(of=('self',)))
+        for bill in [b for b in pending if b.voucher_id in picked]:      # the bills picked, first
+            applied = min(bill.amount_due, picked[bill.voucher_id], remaining)
+            if applied > 0:
+                Allocation.objects.create(collection=coll, egg_sale=bill, amount=applied)
+                bill.amount_received += applied
+                bill.recompute_status()
+                bill.save(update_fields=['amount_received', 'status'])
+                remaining -= applied
         for bill in pending:
             if remaining <= 0:
                 break
@@ -373,8 +385,9 @@ def create_collection(*, party, date, amount, mode='CASH', note='', user=None):
     return coll
 
 
-def create_payment(*, party, date, amount, mode='CASH', note='', user=None):
-    """Pay a vendor. Dr vendor / Cr Cash."""
+def create_payment(*, party, date, amount, mode='CASH', note='', user=None, against=None):
+    """Pay a vendor. Dr vendor / Cr Cash. `against` sets it against picked bills
+    ([{bill: voucher id, amount}]); the rest pays the oldest bills."""
     amount = D(amount)
     if amount <= 0:
         raise ValidationError("Amount must be positive.")
@@ -386,6 +399,7 @@ def create_payment(*, party, date, amount, mode='CASH', note='', user=None):
             lines=[{'account': _acc('CREDITORS'), 'party': party, 'debit': amount},
                    {'account': _acc(mode_acc), 'credit': amount}],
         )
+        allocate(payment=v, party=party, against=against or [], side='payable', user=user)
         return Payment.objects.create(
             party=party, date=date, amount=amount, mode=mode, note=note,
             voucher=v, created_by=user,

@@ -16,5 +16,6 @@ urlpatterns = [
     path('reports/cash-book/', views.cash_book_view),
     path('reports/balance-sheet/', views.balance_sheet_view),
     path('reports/outstanding/', views.outstanding_view),
+    path('reports/ageing/', views.ageing_view),
     path('book-lock/', views.book_lock),
 ]

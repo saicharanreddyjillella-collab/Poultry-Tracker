@@ -414,3 +414,12 @@ a.alert-farm:hover { color: var(--primary); }
 .alert-item.alert-danger { box-shadow: inset 3px 0 0 var(--danger); }
 .alert-item.alert-warn { box-shadow: inset 3px 0 0 var(--warning); }
 .alert-item .alert-text { flex: 1 1 260px; min-width: 0; }
+
+/* WhatsApp message preview (statements, reminders) */
+.wa-preview { margin-top: 0.75rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; background: var(--surface); }
+.wa-preview pre { white-space: pre-wrap; font-family: inherit; font-size: 0.8125rem; margin: 0.25rem 0 0.5rem; }
+.tone-danger { color: var(--danger); }
+.bill-pick { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.875rem; margin: 0 0 1rem; min-width: 0; }
+.bill-pick legend { font-size: 0.8125rem; font-weight: 600; padding: 0 0.25rem; }
+.bill-pick-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 0.5rem; align-items: center; padding: 0.25rem 0; }
+.bill-pick-row label { font-size: 0.8125rem; margin: 0; }

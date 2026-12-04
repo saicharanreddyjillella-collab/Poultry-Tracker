@@ -1,5 +1,5 @@
 from rest_framework import viewsets
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from datetime import date
@@ -53,7 +53,39 @@ class PartyViewSet(viewsets.ModelViewSet):
         # Opening fields are create-only; ignore on update.
         serializer.validated_data.pop('opening_balance', None)
         serializer.validated_data.pop('opening_as_of', None)
+        self._owner_sets_credit(serializer)
         serializer.save()
+
+    def _owner_sets_credit(self, serializer):
+        """Credit terms are the owner's call."""
+        from rest_framework.exceptions import PermissionDenied
+        from core.app_access import is_owner
+        inst = serializer.instance
+        for k in ('credit_limit', 'credit_days'):
+            if k in serializer.validated_data and serializer.validated_data[k] != getattr(inst, k, None) \
+                    and not is_owner(self.request.user):
+                raise PermissionDenied('Only the owner sets credit limits and days.')
+
+    @action(detail=True, methods=['get'], url_path='open-items')
+    def open_items(self, request, pk=None):
+        """Bills still open for this party (?side=receivable|payable), oldest first."""
+        from .services import open_items
+        side = request.query_params.get('side', 'receivable')
+        if side not in ('receivable', 'payable'):
+            return Response({'side': 'receivable or payable'}, status=400)
+        return Response(open_items(self.get_object(), side))
+
+    @action(detail=True, methods=['post'])
+    def statement(self, request, pk=None):
+        """Send the party their open bills on WhatsApp ({reminder: true} for a payment reminder).
+        Returns the text too, so it can be shared by hand while WhatsApp isn't connected."""
+        from core import whatsapp as wa
+        from .services import statement_text
+        party = self.get_object()
+        text = statement_text(party, business_name=wa.business_name(party.business),
+                              reminder=bool(request.data.get('reminder')))
+        res = wa.send_whatsapp(party.phone, text) if party.phone else {'status': 'no_phone'}
+        return Response({'status': res['status'], 'text': text, 'phone': party.phone})
 
 
 class VoucherViewSet(viewsets.ReadOnlyModelViewSet):
@@ -141,6 +173,19 @@ def outstanding_view(request):
     rows.sort(key=lambda r: r['balance'], reverse=True)
     return Response({'rows': rows, 'total_receivable': receivable,
                      'total_payable': payable})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ageing_view(request):
+    """Who owes what and for how long: ?business=&side=receivable|payable&as_of=YYYY-MM-DD."""
+    from .services import ageing
+    biz = request.query_params.get('business')
+    side = request.query_params.get('side', 'receivable')
+    if not biz or side not in ('receivable', 'payable'):
+        return Response({'detail': 'business and side (receivable or payable) are needed.'}, status=400)
+    as_of = request.query_params.get('as_of')
+    return Response(ageing(biz, side, date.fromisoformat(as_of) if as_of else None))
 
 
 # ─── BOOK LOCK (day-close) ───
