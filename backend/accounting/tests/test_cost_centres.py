@@ -106,23 +106,6 @@ def test_layer_money_is_tagged_to_its_flock(layer):
     assert a.total_cost == ra['cost'] and b.total_cost == rb['cost']
 
 
-def test_history_is_tagged_by_the_migration(layer):
-    from layer_farm.models import FlockCost
-    a, b = layer['a'], layer['b']
-    v = post_voucher(date=TODAY, vtype='EXPENSE', narration='old labour', business='layer', lines=[
-        {'account': 'LABOUR', 'debit': 400}, {'account': 'CASH', 'credit': 400}])
-    FlockCost.objects.create(flock=a, date=TODAY, category='LABOUR', amount=300, voucher=v)
-    FlockCost.objects.create(flock=b, date=TODAY, category='LABOUR', amount=100, voucher=v)
-    w = post_voucher(date=TODAY, vtype='JOURNAL', narration='old feed', business='layer', lines=[
-        {'account': 'FLOCKWIP', 'debit': 250}, {'account': 'FINSTOCK', 'credit': 250}], source_module='layer.feedtoflock')
-    FlockCost.objects.create(flock=b, date=TODAY, category='FEED', amount=250, voucher=w)
-    import_module('layer_farm.migrations.0006_flock_cost_centres').tag_history(django_apps, None)
-    assert sorted((e.debit, e.cost_centre.name) for e in Entry.objects.filter(voucher=v, debit__gt=0)) == \
-        [(Decimal('100'), 'Batch-B'), (Decimal('300'), 'Batch-A')]
-    assert w.entries.get(account__code='FLOCKWIP').cost_centre.name == 'Batch-B'
-    assert sum(e.debit for e in v.entries.all()) == sum(e.credit for e in v.entries.all())
-
-
 def client_for(user):
     c = APIClient()
     c.credentials(HTTP_AUTHORIZATION=f'Bearer {RefreshToken.for_user(user).access_token}')

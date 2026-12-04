@@ -3,26 +3,27 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from ..models import LayerFlock, FlockCost
+from ..models import LayerFlock
 from ..production import daily_rows
 from ..alerts import dashboard_alerts, stock_alerts
+
+
+COST_NAMES = {'CHICKPUR': 'Chicks', 'FEEDUSED': 'Feed', 'MEDUSED': 'Medicine, vaccine, premix'}
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def flock_summary(request, flock_id):
-    """The headline per-flock picture: cost accumulated (by category) vs egg
-    output + revenue, and where the flock stands."""
+    """The headline per-flock picture, the same formula as the P&L: what the flock earned (its
+    sales) less what it cost (chicks, feed and medicine it used, its share of expenses), all read
+    from its cost centre in the books."""
     f = LayerFlock.objects.select_related('farm').get(id=flock_id)
 
-    # Cost by category
-    by_cat = {}
-    for c in f.costs.all():
-        by_cat[c.category] = by_cat.get(c.category, Decimal('0')) + c.amount
-    cost_lines = [{'category': k, 'amount': v} for k, v in sorted(by_cat.items(), key=lambda x: -x[1])]
-
-    total_cost = f.total_cost
-    revenue = f.egg_revenue
+    lines = f.cost_lines()
+    cost_lines = [{'category': COST_NAMES.get(x['code'], x['name']), 'code': x['code'], 'amount': x['amount']}
+                  for x in lines if x['type'] == 'EXPENSE']
+    total_cost = sum((x['amount'] for x in cost_lines), Decimal('0'))
+    revenue = sum((x['amount'] for x in lines if x['type'] == 'INCOME'), Decimal('0'))
     total_eggs = f.total_eggs
     live = f.live_birds
     laying_pct = round((total_eggs / (live * max(1, f.age_days))) * 100, 1) if live > 0 and f.age_days > 0 else 0
@@ -35,7 +36,7 @@ def flock_summary(request, flock_id):
         'total_mortality': f.total_mortality, 'total_culls': f.total_culls,
         'cost_lines': cost_lines, 'total_cost': total_cost,
         'total_eggs': total_eggs, 'eggs_sold': f.eggs_sold,
-        'egg_stock': f.egg_stock, 'egg_revenue': revenue,
+        'egg_stock': f.egg_stock, 'egg_revenue': f.egg_revenue, 'income': revenue,
         'net_position': revenue - total_cost,
         'cost_per_egg': cost_per_egg,
         'status': f.status,
@@ -91,19 +92,22 @@ def dashboard(request):
             done += units_done
         eggs_f = sum(e.eggs for e in today_entries) if today_entries else None
         lay_today = round(eggs_f / live * 100, 1) if eggs_f is not None and entry_today and live > 0 else None
+        lines = f.cost_lines()                       # the flock's cost centre: what it earned and cost
+        income = sum((x['amount'] for x in lines if x['type'] == 'INCOME'), Decimal('0'))
+        cost = sum((x['amount'] for x in lines if x['type'] == 'EXPENSE'), Decimal('0'))
         rows.append({
             'flock_id': f.id, 'flock_name': f.name, 'farm_name': f.farm.name, 'farm_code': f.farm.code,
             'status': f.status, 'age_days': f.age_days, 'age_weeks': f.age_days // 7, 'live_birds': live,
-            'total_cost': f.total_cost, 'egg_revenue': f.egg_revenue,
-            'net_position': f.egg_revenue - f.total_cost,
+            'total_cost': cost, 'egg_revenue': f.egg_revenue, 'income': income,
+            'net_position': income - cost,
             'egg_stock': f.egg_stock,
             'entry_today': entry_today, 'sheds': sheds,
             'entries_today': {'done': units_done, 'due': units},
             'last_entry': str(last.date) if last else None, 'last_entry_by': who(last),
             'eggs_today': eggs_f, 'laying_pct_today': lay_today,
         })
-        tot_cost += f.total_cost
-        tot_rev += f.egg_revenue
+        tot_cost += cost
+        tot_rev += income
         if active:
             tot_birds += live
             eggs_today += eggs_f or 0

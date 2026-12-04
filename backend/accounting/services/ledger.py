@@ -347,3 +347,21 @@ def cost_centre_report(business, date_from=None, date_to=None):
 def _as_date(d):
     from datetime import date
     return date.fromisoformat(d) if isinstance(d, str) else d
+
+
+def centre_lines(centre, date_from=None, date_to=None):
+    """One cost centre's money by account (C12): [{'code', 'name', 'type', 'amount'}] — income as
+    credits less debits, costs as debits less credits. Reversed vouchers and their reversals out."""
+    qs = Entry.objects.filter(cost_centre=centre, voucher__is_reversed=False, voucher__reverses__isnull=True,
+                              account__type__in=('INCOME', 'EXPENSE'))
+    if date_from:
+        qs = qs.filter(voucher__date__gte=date_from)
+    if date_to:
+        qs = qs.filter(voucher__date__lte=date_to)
+    out = []
+    for r in qs.values('account__code', 'account__name', 'account__type').annotate(d=Sum('debit'), c=Sum('credit')):
+        d, c = r['d'] or Decimal('0'), r['c'] or Decimal('0')
+        amt = (c - d) if r['account__type'] == 'INCOME' else (d - c)
+        if amt:
+            out.append({'code': r['account__code'], 'name': r['account__name'], 'type': r['account__type'], 'amount': amt})
+    return sorted(out, key=lambda x: -x['amount'])
