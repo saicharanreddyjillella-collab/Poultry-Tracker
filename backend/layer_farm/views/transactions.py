@@ -54,6 +54,7 @@ def purchases(request):
             date=today_or(d.get('date')), qty=d['qty'], rate=d['rate'],
             item=_item(d.get('item')), unit=_unit(d.get('unit')),
             flock=_flock(d.get('flock')), note=d.get('note', ''), user=request.user,
+            bill_no=d.get('bill_no', ''),
         )
         return Response(PurchaseSerializer(p).data, status=201)
     except ValidationError as e:

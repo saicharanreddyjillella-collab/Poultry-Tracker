@@ -13,6 +13,7 @@ from accounting.models import Account, Party
 from accounting.services import post_voucher, reverse_voucher, allocate, check_credit
 from inventory.models import Item
 from inventory.services import record_movement, reverse_movements_for_voucher
+from invoicing.services import create_invoice, invoice_text
 from ..models import (
     BUSINESS, LayerFlock, FlockCost, Purchase, FeedBatch, FeedBatchInput,
     FeedToFlock, Application, EggSale, Collection, Allocation, Payment, Expense,
@@ -47,38 +48,35 @@ _PUR_STOCK_IN = {'RAW', 'PREMIX', 'MEDICINE', 'VACCINE'}  # these add to item st
 
 
 def create_purchase(*, vendor, kind, date, qty, rate, item=None, unit=None,
-                    flock=None, note='', user=None):
+                    flock=None, note='', user=None, bill_no=''):
     """Buy an input from a vendor. Dr <input purchases> / Cr vendor.
     RAW/PREMIX/MEDICINE/VACCINE add to the item's stock. CHICK is charged
     directly to the flock's cost."""
     qty = D(qty); rate = D(rate)
     if qty <= 0 or rate <= 0:
         raise ValidationError("Quantity and rate must be positive.")
-    amount = (qty * rate).quantize(Decimal('0.01'))
-    exp = _acc(_PUR_ACCOUNT[kind])
+    if kind == 'CHICK' and not flock:
+        raise ValidationError("Chick purchase must be tagged to a flock.")
+    label = dict(Purchase.KIND).get(kind, kind)
 
     with transaction.atomic():
-        v = post_voucher(
-            date=date, vtype='PURCHASE',
-            narration=f"{kind} from {vendor.name}",
-            business=BUSINESS, source_module='layer.purchase', user=user,
-            lines=[{'account': exp, 'debit': amount},
-                   {'account': _acc('CREDITORS'), 'party': vendor, 'credit': amount}],
-        )
-        if kind in _PUR_STOCK_IN and item:
-            record_movement(item=item, mtype='PURCHASE_IN', qty=qty,
-                            unit=unit or item.base_unit, date=date,
-                            business=BUSINESS, voucher=v,
-                            source_module='layer.purchase')
+        # The supplier's bill (C8): money, and stock for stocked inputs, in one go.
+        inv = create_invoice(
+            kind='BILL', business=BUSINESS, party=vendor, date=date, user=user, ref_no=bill_no, note=note,
+            source_module='layer.purchase', narration=f"{kind} from {vendor.name}",
+            lines=[{'description': item.name if item else (f"Chicks for {flock.name}" if flock else label),
+                    'item': item, 'unit': unit or (item.base_unit if item else None),
+                    'unit_label': '' if item else ('birds' if kind == 'CHICK' else ''),
+                    'qty': qty, 'rate': rate, 'account': _PUR_ACCOUNT[kind],
+                    'stock': kind in _PUR_STOCK_IN}])
+        v, amount = inv.voucher, inv.total
         if kind == 'CHICK':
-            if not flock:
-                raise ValidationError("Chick purchase must be tagged to a flock.")
             _charge_flock(flock, date, 'CHICK', amount,
                           note=f"{int(qty)} chicks", voucher=v)
         return Purchase.objects.create(
             vendor=vendor, kind=kind, item=item, flock=flock, date=date,
             qty=qty, unit=unit, rate=rate, amount=amount, note=note,
-            voucher=v, created_by=user,
+            voucher=v, invoice=inv, created_by=user,
         )
 
 
@@ -303,25 +301,23 @@ def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=N
         raise ValidationError(
             f"Only {available} {what} ({avail_trays} trays) in stock for {flock.name}. "
             f"Cannot sell {trays} trays." + ("" if grade or graded else " Record daily egg production first."))
-    amount = (trays * rate).quantize(Decimal('0.01'))
-    check_credit(party, amount, allow_over=allow_over_limit)
-
     with transaction.atomic():
-        v = post_voucher(
-            date=date, vtype='SALE',
+        # The sales invoice (C8): numbered, checked against the trader's credit limit (C10).
+        inv = create_invoice(
+            kind='SALE', business=BUSINESS, party=party, date=date, user=user, note=note,
+            source_module='layer.eggsale', allow_over_limit=allow_over_limit,
             narration=f"Egg sale to {party.name}: {trays} trays" + (f" {grade.name}" if grade else ""),
-            business=BUSINESS, source_module='layer.eggsale', user=user,
-            lines=[{'account': _acc('DEBTORS'), 'party': party, 'debit': amount},
-                   {'account': _acc('EGGSALES'), 'credit': amount}],
-        )
+            lines=[{'description': f"Eggs{' — ' + grade.name if grade else ''} ({flock.name})",
+                    'qty': trays, 'unit_label': 'trays', 'rate': rate, 'account': 'EGGSALES'}])
         sale = EggSale.objects.create(
             party=party, flock=flock, grade=grade, date=date, trays=trays,
-            rate_per_tray=rate, amount=amount, note=note, voucher=v, created_by=user,
+            rate_per_tray=rate, amount=inv.total, note=note, voucher=inv.voucher, invoice=inv,
+            created_by=user,
         )
-    balance = party.balance()
-    res = wa.send_whatsapp(party.phone, wa.build_sale_message(
-        customer_name=party.name, weight_kg=f"{trays} trays", amount=amount, balance=balance))
+    res = wa.send_whatsapp(party.phone, invoice_text(inv, wa.business_name(BUSINESS))) if party.phone \
+        else {'status': 'no_phone'}
     EggSale.objects.filter(id=sale.id).update(whatsapp_status=res['status'])
+    inv.__class__.objects.filter(id=inv.id).update(whatsapp_status=res['status'])
     sale.whatsapp_status = res['status']
     return sale
 

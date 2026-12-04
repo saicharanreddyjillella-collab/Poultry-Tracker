@@ -247,6 +247,8 @@ class Purchase(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     note = models.CharField(max_length=200, blank=True)
     voucher = models.OneToOneField(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='layer_purchase')
+    invoice = models.OneToOneField('invoicing.Invoice', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='layer_purchase')
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -380,6 +382,8 @@ class EggSale(models.Model):
     status = models.CharField(max_length=8, choices=STATUS, default='PENDING')
     note = models.CharField(max_length=200, blank=True)
     voucher = models.OneToOneField(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='layer_eggsale')
+    invoice = models.OneToOneField('invoicing.Invoice', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='layer_eggsale')
     whatsapp_status = models.CharField(max_length=20, default='pending')
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)

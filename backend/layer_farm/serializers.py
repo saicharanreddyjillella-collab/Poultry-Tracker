@@ -140,6 +140,7 @@ class FlockCostSerializer(serializers.ModelSerializer):
 
 
 class PurchaseSerializer(serializers.ModelSerializer):
+    invoice_number = serializers.CharField(source='invoice.number', read_only=True, default=None)
     vendor_name = serializers.CharField(source='vendor.name', read_only=True)
     item_name = serializers.CharField(source='item.name', read_only=True, default=None)
     is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
@@ -148,7 +149,7 @@ class PurchaseSerializer(serializers.ModelSerializer):
         model = Purchase
         fields = ['id', 'vendor', 'vendor_name', 'kind', 'item', 'item_name',
                   'flock', 'date', 'qty', 'unit', 'rate', 'amount', 'note',
-                  'is_reversed', 'created_at']
+                  'is_reversed', 'created_at', 'invoice', 'invoice_number']
         read_only_fields = ['amount']
 
 
@@ -306,6 +307,7 @@ class DailyEntrySerializer(serializers.ModelSerializer):
 
 
 class EggSaleSerializer(serializers.ModelSerializer):
+    invoice_number = serializers.CharField(source='invoice.number', read_only=True, default=None)
     party_name = serializers.CharField(source='party.name', read_only=True)
     grade_name = serializers.CharField(source='grade.name', read_only=True, default=None)
     flock_name = serializers.CharField(source='flock.name', read_only=True)
@@ -317,7 +319,7 @@ class EggSaleSerializer(serializers.ModelSerializer):
         fields = ['id', 'party', 'party_name', 'flock', 'flock_name', 'grade', 'grade_name', 'date',
                   'trays', 'rate_per_tray', 'amount', 'amount_received',
                   'amount_due', 'status', 'note', 'whatsapp_status',
-                  'is_reversed', 'created_at']
+                  'is_reversed', 'created_at', 'invoice', 'invoice_number']
         read_only_fields = ['amount', 'amount_received', 'status', 'whatsapp_status']
 
 

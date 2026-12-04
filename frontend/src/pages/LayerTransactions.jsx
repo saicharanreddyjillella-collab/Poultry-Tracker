@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import { Chip, Panel } from '../components/ui';
@@ -72,7 +72,9 @@ export default function LayerTransactions() {
     : <td key={i} data-label={cols[i]} className={i >= rightFrom ? 'r num' : ''}>{v}</td>));
   const PAY_TONE = { PAID: 'ok', PARTLY: 'warn', PENDING: 'danger' };
   const renderCells = (r) => {
-    const d = fmtDate(r.date);
+    const d = r.invoice
+      ? <>{fmtDate(r.date)} <Link className="muted small" to={`/layer/invoices/${r.invoice}`}>{r.invoice_number}</Link></>
+      : fmtDate(r.date);
     const n = cols.length - RIGHT[tabKey];
     switch (tabKey) {
       case 'purchase': return cells([d, r.vendor_name, r.kind, r.item_name || '—', fmt(r.qty), `₹${fmt(r.rate)}`, `₹${fmt(r.amount)}`], n);

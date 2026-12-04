@@ -269,6 +269,15 @@ export const accountingAPI = {
   setBookLock: (data) => API.post('/accounting/book-lock/', data),
 };
 
+// ─── Invoices and bills (shared core) ───
+export const invoicingAPI = {
+  list: (params) => API.get('/invoicing/invoices/', { params }),
+  get: (id) => API.get(`/invoicing/invoices/${id}/`),
+  create: (data) => API.post('/invoicing/invoices/', data),
+  send: (id) => API.post(`/invoicing/invoices/${id}/send/`),
+  cancel: (id) => API.post(`/invoicing/invoices/${id}/cancel/`),
+};
+
 // ─── Inventory ───
 export const inventoryAPI = {
   units: () => API.get('/inventory/units/'),

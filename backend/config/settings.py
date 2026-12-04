@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     'core',
     'accounting',
     'inventory',
+    'invoicing',
     'chicken_center',
     'layer_farm',
 ]

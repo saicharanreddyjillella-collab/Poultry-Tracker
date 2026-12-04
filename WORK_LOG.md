@@ -1321,3 +1321,23 @@ settings admin-only; plant user = feed only.
   outer join: "FOR UPDATE cannot be applied to the nullable side of an outer
   join") — collections couldn't be saved on the live database. Fixed.
 - Tests: accounting/tests/test_receivables.py (14); e2e layer-receivables.spec (3).
+
+### Layer Phase 2 · C8 — Invoices and bills (shared core)  ✅ DONE
+- New app `invoicing` (sits above accounting and inventory, which stay
+  independent): Invoice + lines (item or description, qty, unit, rate,
+  discount, amount, account). create_invoice() posts the voucher and any stock
+  in one go and checks the customer's credit limit (C10); cancel_invoice()
+  reverses both (apps register a hook to undo their own records — Layer's egg
+  sale / purchase). Numbers per business, kind and financial year:
+  SRL/26-27/0001 for sales, SRL-B/26-27/0001 for bills (prefix per business,
+  env INVOICE_PREFIX_<BUSINESS>). Due date from the party's credit days.
+  Paid / part paid / unpaid comes from C10.
+- Layer: every egg sale is now a sales invoice and every purchase a supplier
+  bill (with the supplier's own bill no.). The egg-sale WhatsApp is the
+  invoice ("Sale: 10 trays kg" wording fixed).
+- Screens: Accounts → "Invoices & bills" (list with paid status, filter; form
+  for other sales and bills with lines — spent hens, manure, transport…);
+  A4 invoice page (print, send on WhatsApp, owner cancels); Transactions link
+  each egg sale and purchase to its invoice.
+- API: /api/invoicing/invoices/ (list, create), <id>/send/, <id>/cancel/ (owner).
+- Tests: invoicing/tests/test_invoices.py (11); e2e layer-invoices.spec (2).

@@ -1,0 +1,89 @@
+from django.core.exceptions import ValidationError
+from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from accounting.models import Party
+from core.app_access import is_owner
+from inventory.models import Item, Unit
+
+from .models import Invoice
+from .serializers import InvoiceSerializer
+from .services import cancel_invoice, create_invoice, invoice_text, paid_status
+
+
+def _err(e):
+    return Response({'error': e.messages[0] if hasattr(e, 'messages') else str(e)}, status=400)
+
+
+class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
+    """Sales invoices and supplier bills. ?business= &kind=SALE|BILL &party= &status=unpaid|part|paid."""
+    queryset = Invoice.objects.select_related('party', 'voucher').prefetch_related('lines').all()
+    serializer_class = InvoiceSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        for key, field in (('business', 'business'), ('kind', 'kind'), ('party', 'party_id')):
+            if p.get(key):
+                qs = qs.filter(**{field: p[key]})
+        return qs
+
+    def list(self, request, *args, **kwargs):
+        rows = list(self.get_queryset()[:500])
+        paid = paid_status(rows)
+        want = request.query_params.get('status')
+        if want:
+            rows = [r for r in rows if paid[r.id]['status'] == want]
+        return Response(InvoiceSerializer(rows, many=True, context={'paid': paid}).data)
+
+    def create(self, request):
+        """{kind, business, party, date, ref_no?, note?, lines: [{description, item?, qty, unit?, unit_label?,
+        rate, discount?, account}], allow_over_limit?}"""
+        d = request.data
+        try:
+            party = Party.objects.get(id=d.get('party'))
+            if party.business != d.get('business'):
+                raise ValidationError("That party belongs to another business.")
+            lines = []
+            for ln in d.get('lines') or []:
+                ln = dict(ln)
+                if ln.get('item'):
+                    ln['item'] = Item.objects.get(id=ln['item'])
+                if ln.get('unit'):
+                    ln['unit'] = Unit.objects.get(id=ln['unit'])
+                lines.append(ln)
+            inv = create_invoice(kind=d.get('kind'), business=d.get('business'), party=party, date=d.get('date'),
+                                 lines=lines, user=request.user, ref_no=d.get('ref_no', ''), note=d.get('note', ''),
+                                 allow_over_limit=bool(d.get('allow_over_limit')) and is_owner(request.user))
+        except (Party.DoesNotExist, Item.DoesNotExist, Unit.DoesNotExist):
+            return Response({'error': 'Unknown party, item or unit.'}, status=400)
+        except ValidationError as e:
+            return _err(e)
+        return Response(InvoiceSerializer(inv).data, status=201)
+
+    @action(detail=True, methods=['post'])
+    def send(self, request, pk=None):
+        """Send the invoice on WhatsApp; returns the text too (to share by hand when not connected)."""
+        from core import whatsapp as wa
+        inv = self.get_object()
+        text = invoice_text(inv, wa.business_name(inv.business))
+        res = wa.send_whatsapp(inv.party.phone, text) if inv.party.phone else {'status': 'no_phone'}
+        Invoice.objects.filter(id=inv.id).update(whatsapp_status=res['status'])
+        return Response({'status': res['status'], 'text': text, 'phone': inv.party.phone})
+
+    @action(detail=True, methods=['post'])
+    def cancel(self, request, pk=None):
+        """Owner only: reverse the invoice's money and stock."""
+        if not is_owner(request.user):
+            raise PermissionDenied('Only the owner cancels an invoice.')
+        inv = self.get_object()
+        try:
+            cancel_invoice(inv, user=request.user)
+        except ValidationError as e:
+            return _err(e)
+        inv.voucher.refresh_from_db()
+        return Response(InvoiceSerializer(inv).data)
