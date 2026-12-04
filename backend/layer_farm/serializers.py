@@ -61,9 +61,14 @@ class LayerFlockSerializer(serializers.ModelSerializer):
     class Meta:
         model = LayerFlock
         fields = ['id', 'farm', 'farm_name', 'farm_code', 'name',
-                  'placement_date', 'bird_count', 'status', 'age_days',
+                  'placement_date', 'bird_count', 'age_at_placement_weeks', 'status', 'age_days',
                   'live_birds', 'total_mortality', 'total_culls', 'total_cost',
                   'total_eggs', 'eggs_sold', 'egg_stock', 'egg_revenue', 'placements', 'sheds']
+
+    def validate_age_at_placement_weeks(self, v):
+        if v > 80:
+            raise serializers.ValidationError('Age when placed should be 80 weeks or less.')
+        return v
 
     def get_sheds(self, obj):
         """Sheds this flock is in, with birds placed and live now. Empty when the flock isn't split."""
@@ -194,13 +199,18 @@ class DailyEntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = DailyEntry
         fields = ['id', 'flock', 'shed', 'shed_name', 'date', 'eggs', 'broken', 'feed_kg',
-                  'mortality', 'culls', 'note', 'created_at', 'entered_by', 'grades']
+                  'mortality', 'culls', 'egg_weight_g', 'note', 'created_at', 'entered_by', 'grades']
         validators = []          # one-per-day rules are checked in validate(), with plain words
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
         data['grades'] = {str(g.grade_id): g.eggs for g in obj.grades.all()}
         return data
+
+    def validate_egg_weight_g(self, v):
+        if v is not None and not (20 <= v <= 100):
+            raise serializers.ValidationError('Egg weight should be between 20 and 100 g.')
+        return v
 
     def _check_grades(self, attrs):
         """Grades given: they must be active, and eggs = graded good eggs + broken (eggs is filled in

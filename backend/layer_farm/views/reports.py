@@ -140,10 +140,10 @@ def dashboard(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def flock_production(request, flock_id):
-    """Daily production analytics for a flock: per-day laying %, feed per egg,
-    cumulative eggs, plus period totals. Drives the production curve."""
-    from datetime import date as date_cls
-    from django.db.models import Sum
+    """Production of a flock (or one of its sheds with ?shed=): a row per day, a row per week of
+    age, and period totals. Laying % is eggs per live bird-day; hen-housed eggs are eggs per bird
+    placed; feed per dozen is kg per 12 eggs; egg weight is the average of the days weighed."""
+    from django.db.models import Avg, Sum
     f = LayerFlock.objects.get(id=flock_id)
     shed = request.query_params.get('shed')
     qs = f.daily_entries.all()
@@ -151,46 +151,86 @@ def flock_production(request, flock_id):
         qs = qs.filter(shed_id=shed)
     # One row per day: a flock split across sheds adds its sheds' entries together.
     days = qs.values('date').annotate(eggs=Sum('eggs'), broken=Sum('broken'), feed_kg=Sum('feed_kg'),
-                                      mortality=Sum('mortality'), culls=Sum('culls')).order_by('date')
+                                      mortality=Sum('mortality'), culls=Sum('culls'),
+                                      egg_weight_g=Avg('egg_weight_g')).order_by('date')
     if shed:
         start = next((p.birds for p in f.placements.all() if str(p.shed_id) == shed), 0)
         moves = sorted(((t.date, t.birds if str(t.to_shed_id) == shed else -t.birds)
                         for t in f.shed_transfers.all() if shed in (str(t.to_shed_id), str(t.from_shed_id))))
     else:
         start, moves = f.bird_count, []
+    housed = start + sum(n for _, n in moves if n > 0)          # birds that came into this flock/shed
 
     rows = []
     cum_eggs = 0
     cum_feed = Decimal('0')
     cum_lost = 0
     for e in days:
+        live_start = start + sum(n for d, n in moves if d <= e['date']) - cum_lost
         cum_lost += (e['mortality'] or 0) + (e['culls'] or 0)
-        live_today = start + sum(n for d, n in moves if d <= e['date']) - cum_lost
+        live_today = live_start - (e['mortality'] or 0) - (e['culls'] or 0)
         eggs = e['eggs'] or 0
         feed = e['feed_kg'] or Decimal('0')
         cum_eggs += eggs
         cum_feed += feed
+        w = e['egg_weight_g']
         rows.append({
-            'date': str(e['date']), 'day': (e['date'] - f.placement_date).days,
+            'date': str(e['date']), 'day': f.age_on(e['date']), 'week': f.age_on(e['date']) // 7,
             'eggs': eggs, 'broken': e['broken'] or 0, 'feed_kg': float(feed),
             'mortality': e['mortality'] or 0, 'culls': e['culls'] or 0,
-            'live_birds': live_today,
+            'live_birds': live_today, '_live_start': live_start,
             'laying_pct': round(eggs / live_today * 100, 1) if live_today > 0 else 0,
             'feed_per_egg_g': round(float(feed) * 1000 / eggs, 1) if eggs > 0 else None,
+            'egg_weight_g': round(float(w), 1) if w is not None else None,
             'cumulative_eggs': cum_eggs,
+            'hen_housed_eggs': round(cum_eggs / housed, 1) if housed else None,
         })
 
-    total_eggs = cum_eggs
-    total_feed = cum_feed
-    avg_lay = round(sum(r['laying_pct'] for r in rows) / len(rows), 1) if rows else 0
-    feed_per_egg = round(float(total_feed) * 1000 / total_eggs, 1) if total_eggs > 0 else None
+    weeks = []
+    for r in rows:
+        if not weeks or weeks[-1]['week'] != r['week']:
+            weeks.append({'week': r['week'], 'from': r['date'], 'to': r['date'], 'days': 0, 'eggs': 0,
+                          'feed_kg': 0.0, 'mortality': 0, 'culls': 0, '_bird_days': 0, '_weights': [],
+                          '_live_start': r['_live_start']})
+        w = weeks[-1]
+        w['to'] = r['date']
+        w['days'] += 1
+        w['eggs'] += r['eggs']
+        w['feed_kg'] += r['feed_kg']
+        w['mortality'] += r['mortality']
+        w['culls'] += r['culls']
+        w['_bird_days'] += r['live_birds']
+        if r['egg_weight_g'] is not None:
+            w['_weights'].append(r['egg_weight_g'])
+        w['live_birds'] = r['live_birds']
+        w['hen_housed_eggs'] = r['hen_housed_eggs']
+    for w in weeks:
+        bd, weights, ls = w.pop('_bird_days'), w.pop('_weights'), w.pop('_live_start')
+        w['feed_kg'] = round(w['feed_kg'], 2)
+        w['laying_pct'] = round(w['eggs'] / bd * 100, 1) if bd else 0
+        w['feed_per_bird_g'] = round(w['feed_kg'] * 1000 / bd, 1) if bd else None
+        w['feed_per_egg_g'] = round(w['feed_kg'] * 1000 / w['eggs'], 1) if w['eggs'] else None
+        w['feed_per_dozen_kg'] = round(w['feed_kg'] * 12 / w['eggs'], 3) if w['eggs'] else None
+        w['egg_weight_g'] = round(sum(weights) / len(weights), 1) if weights else None
+        w['egg_mass_g'] = (round(w['laying_pct'] / 100 * w['egg_weight_g'], 1)
+                           if w['egg_weight_g'] is not None else None)   # egg grams per bird per day
+        w['mortality_pct'] = round((w['mortality'] + w['culls']) / ls * 100, 2) if ls else None
+    for r in rows:
+        r.pop('_live_start')
 
+    total_feed = float(cum_feed)
+    weighed = [r['egg_weight_g'] for r in rows if r['egg_weight_g'] is not None]
     return Response({
-        'flock_id': f.id, 'flock_name': f.name,
-        'rows': rows,
-        'total_eggs': total_eggs, 'total_feed_kg': float(total_feed),
-        'avg_laying_pct': avg_lay, 'feed_per_egg_g': feed_per_egg,
+        'flock_id': f.id, 'flock_name': f.name, 'birds_housed': housed,
+        'rows': rows, 'weeks': weeks,
+        'total_eggs': cum_eggs, 'total_feed_kg': total_feed,
+        'avg_laying_pct': round(sum(r['laying_pct'] for r in rows) / len(rows), 1) if rows else 0,
         'peak_laying_pct': max((r['laying_pct'] for r in rows), default=0),
+        'peak_week': max(weeks, key=lambda w: w['laying_pct'])['week'] if weeks else None,
+        'feed_per_egg_g': round(total_feed * 1000 / cum_eggs, 1) if cum_eggs else None,
+        'feed_per_dozen_kg': round(total_feed * 12 / cum_eggs, 3) if cum_eggs else None,
+        'hen_housed_eggs': round(cum_eggs / housed, 1) if housed else None,
+        'avg_egg_weight_g': round(sum(weighed) / len(weighed), 1) if weighed else None,
     })
 
 

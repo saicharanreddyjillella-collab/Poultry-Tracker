@@ -7,10 +7,11 @@ import { fmtNum } from '../utils/format';
 import useEggGrades, { gradedTotal, gradesPayload } from '../utils/useEggGrades';
 import GradeInputs from '../components/GradeInputs';
 
-const blank = () => ({ eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', grades: {} });
+const blank = () => ({ eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', egg_weight_g: '', grades: {} });
 const FIELDS = [
   ['eggs', 'Eggs laid', 'numeric'], ['broken', 'Broken', 'numeric'],
   ['feed_kg', 'Feed (kg)', 'decimal'], ['mortality', 'Mortality', 'numeric'], ['culls', 'Culls', 'numeric'],
+  ['egg_weight_g', 'Egg weight (g)', 'decimal'],
 ];
 
 /** Today's layer entries, made for a phone in the shed: every active flock, due first;
@@ -51,6 +52,7 @@ export default function LayerQuickEntry() {
         flock: f.flock_id, date: todayISO(), ...(f.shed ? { shed: f.shed } : {}),
         ...(graded ? { grades: gradesPayload(form.grades) } : { eggs: n(form.eggs) }),
         broken: n(form.broken), feed_kg: n(form.feed_kg), mortality: n(form.mortality), culls: n(form.culls),
+        egg_weight_g: form.egg_weight_g === '' ? null : form.egg_weight_g,
       });
       const fresh = await load();
       const next = unitsOf(fresh?.flocks || []).find(x => !x.entry_today);
@@ -78,7 +80,7 @@ export default function LayerQuickEntry() {
               onChange={g => setForm({ ...form, grades: g })} />}
             <div className="qe-grid qe-grid-3">
               {fields.map(([k, label, mode], i) => (
-                <label key={k}>{label}<input inputMode={mode} value={form[k]} autoFocus={!graded && i === 0} placeholder="0"
+                <label key={k}>{label}<input inputMode={mode} value={form[k]} autoFocus={!graded && i === 0} placeholder={k === 'egg_weight_g' ? 'optional' : '0'}
                   onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>
               ))}
             </div>
