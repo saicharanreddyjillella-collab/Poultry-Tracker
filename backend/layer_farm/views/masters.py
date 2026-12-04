@@ -111,3 +111,39 @@ def flock_costs(request, flock_id):
     return Response([{'date': e.voucher.date, 'category': e.account.name, 'code': e.account.code,
                       'amount': e.debit - e.credit, 'note': e.voucher.narration, 'voucher': e.voucher_id}
                      for e in qs])
+
+
+def _close_or_reopen(request, flock_id, action):
+    """Owner-only (core/app_access.py keeps managers out). Errors come back as 400 {'error': ...}."""
+    from django.core.exceptions import ValidationError
+    from django.utils.dateparse import parse_date
+    from ..services import close_flock, reopen_flock
+    from ._helpers import err
+    f = LayerFlock.objects.filter(id=flock_id).first()
+    if f is None:
+        return Response({'error': 'Not found'}, status=404)
+    try:
+        if action == 'close':
+            raw = request.data.get('date')
+            day = parse_date(raw) if raw else None
+            if raw and day is None:
+                return Response({'error': 'Enter the closing date as YYYY-MM-DD.'}, status=400)
+            close_flock(f, day, user=request.user)
+        else:
+            reopen_flock(f, user=request.user)
+    except ValidationError as e:
+        return err(e)
+    f = LayerFlock.objects.select_related('farm').prefetch_related('placements', 'shed_transfers').get(id=f.id)
+    return Response(LayerFlockSerializer(f).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def close_flock_view(request, flock_id):
+    return _close_or_reopen(request, flock_id, 'close')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def reopen_flock_view(request, flock_id):
+    return _close_or_reopen(request, flock_id, 'reopen')

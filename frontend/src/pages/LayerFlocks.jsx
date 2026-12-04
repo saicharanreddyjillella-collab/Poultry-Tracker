@@ -139,7 +139,7 @@ export default function LayerFlocks() {
                   <tr key={f.id}>
                     <td className="cell-main"><Link to={`/layer/flocks/${f.id}`} className="cell-title">{f.name}</Link> <span className="muted">{f.farm_code}</span>
                       {bySheds && f.sheds?.length > 0 && <div className="cell-sub">{f.sheds.map(x => x.name).join(', ')}</div>}</td>
-                    <td className="cell-action">{f.status === 'ACTIVE' ? <Chip tone="ok">Active</Chip> : <Chip>Closed</Chip>}</td>
+                    <td className="cell-action">{f.status === 'ACTIVE' ? <Chip tone="ok">Active</Chip> : <><Chip>Closed</Chip>{f.closed_on && <div className="cell-sub">closed {fmtDate(f.closed_on)}</div>}</>}</td>
                     <td data-label="Placed">{fmtDate(f.placement_date)}</td>
                     <td data-label="Age" className="r num">{Math.floor(f.age_days / 7)} wk <span className="cell-sub">{f.age_days} d</span></td>
                     <td data-label="Birds placed" className="r num">{fmt(f.bird_count)}</td>

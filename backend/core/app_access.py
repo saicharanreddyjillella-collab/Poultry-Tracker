@@ -26,6 +26,7 @@ APP_ADMIN_ONLY = {
         re.compile(r'^/api/layer/opening/'),            # opening balances
         re.compile(r'^/api/layer/sheds/'),              # shed set-up (reads are open below)
         re.compile(r'^/api/layer/egg-grades/'),         # egg grade set-up (reads are open)
+        re.compile(r'^/api/layer/flocks/\d+/(close|reopen)/'),   # closing a flock out is the owner's call
     ),
 }
 

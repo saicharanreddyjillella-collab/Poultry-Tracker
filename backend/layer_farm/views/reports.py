@@ -4,11 +4,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from ..models import LayerFlock
-from ..production import daily_rows
+from ..production import COST_NAMES, production_summary, flock_report
 from ..alerts import dashboard_alerts, stock_alerts
-
-
-COST_NAMES = {'CHICKPUR': 'Chicks', 'FEEDUSED': 'Feed', 'MEDUSED': 'Medicine, vaccine, premix'}
 
 
 @api_view(['GET'])
@@ -147,62 +144,20 @@ def dashboard(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def flock_production(request, flock_id):
-    """Production of a flock (or one of its sheds with ?shed=): a row per day, a row per week of
-    age, and period totals. Laying % is eggs per live bird-day; hen-housed eggs are eggs per bird
-    placed; feed per dozen is kg per 12 eggs; egg weight is the average of the days weighed."""
+    """Production of a flock (or one of its sheds with ?shed=); the figures are worked out in
+    production.production_summary so the close-out report reads the same numbers."""
     f = LayerFlock.objects.get(id=flock_id)
-    shed = request.query_params.get('shed')
-    rows, housed = daily_rows(f, shed)
-    cum_feed = round(sum(r['feed_kg'] for r in rows), 2)
-    cum_eggs = rows[-1]['cumulative_eggs'] if rows else 0
+    return Response(production_summary(f, request.query_params.get('shed')))
 
-    weeks = []
-    for r in rows:
-        if not weeks or weeks[-1]['week'] != r['week']:
-            weeks.append({'week': r['week'], 'from': r['date'], 'to': r['date'], 'days': 0, 'eggs': 0,
-                          'feed_kg': 0.0, 'mortality': 0, 'culls': 0, '_bird_days': 0, '_weights': [],
-                          '_live_start': r['_live_start']})
-        w = weeks[-1]
-        w['to'] = r['date']
-        w['days'] += 1
-        w['eggs'] += r['eggs']
-        w['feed_kg'] += r['feed_kg']
-        w['mortality'] += r['mortality']
-        w['culls'] += r['culls']
-        w['_bird_days'] += r['live_birds']
-        if r['egg_weight_g'] is not None:
-            w['_weights'].append(r['egg_weight_g'])
-        w['live_birds'] = r['live_birds']
-        w['hen_housed_eggs'] = r['hen_housed_eggs']
-    for w in weeks:
-        bd, weights, ls = w.pop('_bird_days'), w.pop('_weights'), w.pop('_live_start')
-        w['feed_kg'] = round(w['feed_kg'], 2)
-        w['laying_pct'] = round(w['eggs'] / bd * 100, 1) if bd else 0
-        w['feed_per_bird_g'] = round(w['feed_kg'] * 1000 / bd, 1) if bd else None
-        w['feed_per_egg_g'] = round(w['feed_kg'] * 1000 / w['eggs'], 1) if w['eggs'] else None
-        w['feed_per_dozen_kg'] = round(w['feed_kg'] * 12 / w['eggs'], 3) if w['eggs'] else None
-        w['egg_weight_g'] = round(sum(weights) / len(weights), 1) if weights else None
-        w['egg_mass_g'] = (round(w['laying_pct'] / 100 * w['egg_weight_g'], 1)
-                           if w['egg_weight_g'] is not None else None)   # egg grams per bird per day
-        w['mortality_pct'] = round((w['mortality'] + w['culls']) / ls * 100, 2) if ls else None
-    for r in rows:
-        r.pop('_live_start')
-        r.pop('_date')
 
-    total_feed = float(cum_feed)
-    weighed = [r['egg_weight_g'] for r in rows if r['egg_weight_g'] is not None]
-    return Response({
-        'flock_id': f.id, 'flock_name': f.name, 'birds_housed': housed,
-        'rows': rows, 'weeks': weeks,
-        'total_eggs': cum_eggs, 'total_feed_kg': total_feed,
-        'avg_laying_pct': round(sum(r['laying_pct'] for r in rows) / len(rows), 1) if rows else 0,
-        'peak_laying_pct': max((r['laying_pct'] for r in rows), default=0),
-        'peak_week': max(weeks, key=lambda w: w['laying_pct'])['week'] if weeks else None,
-        'feed_per_egg_g': round(total_feed * 1000 / cum_eggs, 1) if cum_eggs else None,
-        'feed_per_dozen_kg': round(total_feed * 12 / cum_eggs, 3) if cum_eggs else None,
-        'hen_housed_eggs': round(cum_eggs / housed, 1) if housed else None,
-        'avg_egg_weight_g': round(sum(weighed) / len(weighed), 1) if weighed else None,
-    })
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def flock_report_view(request, flock_id):
+    """Whole-life report of a flock: birds, eggs, feed, and its profit (the close-out report)."""
+    f = LayerFlock.objects.select_related('farm').filter(id=flock_id).first()
+    if f is None:
+        return Response({'error': 'Not found'}, status=404)
+    return Response(flock_report(f))
 
 
 @api_view(['GET'])

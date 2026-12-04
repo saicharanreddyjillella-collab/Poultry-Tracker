@@ -3,21 +3,22 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.core.exceptions import ValidationError
 from core.app_access import is_owner
+from django.utils.dateparse import parse_date
 
 from accounting.models import Party
 from inventory.models import Item, Unit
 from ..models import (
     LayerFlock, Purchase, FeedBatch, FeedToFlock, Application,
-    EggSale, Collection, Payment, Expense,
+    EggSale, BirdSale, Shed, Collection, Payment, Expense,
 )
 from ..serializers import (
     PurchaseSerializer, FeedBatchSerializer, FeedToFlockSerializer,
-    ApplicationSerializer, EggSaleSerializer, CollectionSerializer,
+    ApplicationSerializer, EggSaleSerializer, BirdSaleSerializer, CollectionSerializer,
     PaymentSerializer, ExpenseSerializer,
 )
 from ..services import (
     create_purchase, create_feed_batch, send_feed_to_flock, apply_to_flock,
-    create_expense, create_egg_sale, create_collection, create_payment,
+    create_expense, create_egg_sale, create_bird_sale, create_collection, create_payment,
     reverse_transaction, set_party_opening, set_cash_opening,
 )
 from ._helpers import err, today_or
@@ -161,6 +162,37 @@ def egg_sales(request):
         return err(e)
 
 
+# ─── SPENT HENS (bird sales) ───
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def bird_sales(request):
+    if request.method == 'GET':
+        qs = BirdSale.objects.select_related('party', 'flock', 'shed', 'invoice', 'voucher').all()
+        flock = request.query_params.get('flock')
+        if flock:
+            qs = qs.filter(flock_id=flock)
+        return Response(BirdSaleSerializer(qs, many=True).data)
+    d = request.data
+    try:
+        try:
+            flock, party = _flock(d['flock']), _party(d['party'])
+            shed = Shed.objects.get(id=d['shed']) if d.get('shed') else None
+            kw = dict(birds=d['birds'], rate_basis=d['rate_basis'], rate=d['rate'])
+        except KeyError as k:
+            return Response({'error': f'{k.args[0]} is required.'}, status=400)
+        except (LayerFlock.DoesNotExist, Party.DoesNotExist, Shed.DoesNotExist):
+            return Response({'error': 'Flock, trader or shed not found.'}, status=400)
+        s = create_bird_sale(
+            flock=flock, party=party, date=today_or(parse_date(d['date']) if d.get('date') else None),
+            weight_kg=d.get('weight_kg') or None, shed=shed, note=d.get('note', ''), user=request.user,
+            allow_over_limit=bool(d.get('allow_over_limit')) and is_owner(request.user), **kw,
+        )
+        return Response(BirdSaleSerializer(s).data, status=201)
+    except (ValidationError, ArithmeticError, ValueError) as e:
+        return err(e) if isinstance(e, ValidationError) else Response({'error': 'Check the numbers entered.'}, status=400)
+
+
 # ─── COLLECTION / PAYMENT / EXPENSE ───
 
 @api_view(['GET', 'POST'])
@@ -222,7 +254,7 @@ def expenses(request):
 
 _MODEL_MAP = {
     'purchase': Purchase, 'feed-batch': FeedBatch, 'feed-to-flock': FeedToFlock,
-    'application': Application, 'egg-sale': EggSale, 'collection': Collection,
+    'application': Application, 'egg-sale': EggSale, 'bird-sale': BirdSale, 'collection': Collection,
     'payment': Payment, 'expense': Expense,
 }
 

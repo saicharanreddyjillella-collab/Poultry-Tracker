@@ -12,7 +12,7 @@ from django.db.migrations.executor import MigrationExecutor
 TODAY = datetime.date.today()
 BEFORE = [('layer_farm', '0005_eggsale_invoice_purchase_invoice'), ('accounting', '0007_pnl_groups'),
           ('invoicing', '0002_line_cost_centre'), ('inventory', '0003_valuation_and_counts')]
-LATEST = [('layer_farm', '0009_one_record_each')]
+LATEST = [('layer_farm', '0010_bird_sales_flock_closed_on')]
 
 
 def migrate(targets):

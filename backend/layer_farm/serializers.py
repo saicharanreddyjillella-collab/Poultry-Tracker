@@ -3,7 +3,7 @@ from rest_framework import serializers
 from django.db import transaction
 from .models import (
     LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, EggGrade, DailyEntryGrade, Purchase, FeedBatch, FeedBatchInput,
-    FeedToFlock, Application, DailyEntry, EggSale, Collection, Payment, Expense,
+    FeedToFlock, Application, DailyEntry, EggSale, BirdSale, Collection, Payment, Expense,
 )
 
 
@@ -60,15 +60,17 @@ class LayerFlockSerializer(serializers.ModelSerializer):
     eggs_sold = serializers.ReadOnlyField()
     egg_stock = serializers.ReadOnlyField()
     egg_revenue = serializers.ReadOnlyField()
+    birds_sold = serializers.ReadOnlyField()
     placements = PlacementSerializer(many=True, write_only=True, required=False)
     sheds = serializers.SerializerMethodField()
 
     class Meta:
         model = LayerFlock
         fields = ['id', 'farm', 'farm_name', 'farm_code', 'name',
-                  'placement_date', 'bird_count', 'age_at_placement_weeks', 'status', 'age_days',
-                  'live_birds', 'total_mortality', 'total_culls', 'total_cost',
+                  'placement_date', 'bird_count', 'age_at_placement_weeks', 'status', 'closed_on', 'age_days',
+                  'live_birds', 'birds_sold', 'total_mortality', 'total_culls', 'total_cost',
                   'total_eggs', 'eggs_sold', 'egg_stock', 'egg_revenue', 'placements', 'sheds']
+        read_only_fields = ['closed_on']
 
     def validate_age_at_placement_weeks(self, v):
         if v > 80:
@@ -299,6 +301,21 @@ class DailyEntrySerializer(serializers.ModelSerializer):
             if lost > live:
                 raise serializers.ValidationError({'mortality': f'Mortality + culls ({lost}) cannot exceed live birds ({live}){where}.'})
         return attrs
+
+
+class BirdSaleSerializer(serializers.ModelSerializer):
+    invoice_number = serializers.CharField(source='invoice.number', read_only=True, default=None)
+    party_name = serializers.CharField(source='party.name', read_only=True)
+    flock_name = serializers.CharField(source='flock.name', read_only=True)
+    shed_name = serializers.CharField(source='shed.name', read_only=True, default=None)
+    is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
+
+    class Meta:
+        model = BirdSale
+        fields = ['id', 'flock', 'flock_name', 'shed', 'shed_name', 'party', 'party_name', 'date', 'birds',
+                  'weight_kg', 'rate_basis', 'rate', 'amount', 'note', 'invoice', 'invoice_number',
+                  'voucher', 'is_reversed', 'created_by', 'created_at']
+        read_only_fields = fields
 
 
 class EggSaleSerializer(serializers.ModelSerializer):

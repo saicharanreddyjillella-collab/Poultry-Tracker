@@ -1,8 +1,12 @@
-import { Fragment, useState, useEffect } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import { todayISO } from '../utils/dates';
 import { Panel, StatTile } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
+import ConfirmModal from '../components/ConfirmModal';
+import SellSpentHens from '../components/SellSpentHens';
+import FlockReport from '../components/FlockReport';
 import { fmtDate } from '../utils/format';
 import useLayerRules from '../utils/useLayerRules';
 import useEggGrades, { gradesPayload } from '../utils/useEggGrades';
@@ -35,6 +39,12 @@ export default function LayerFlockDetail() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();            // closing and reopening a flock is the owner's call
+  const [showSell, setShowSell] = useState(false);
+  const [report, setReport] = useState(null);
+  const wantReport = useRef(false);         // an active flock shows its report only once asked for
+  const [closing, setClosing] = useState(false);
+  const [closeDate, setCloseDate] = useState(todayISO());
 
   const [prod, setProd] = useState(null);
   const load = () => {
@@ -44,6 +54,10 @@ export default function LayerFlockDetail() {
         setSummary(s.data); setEntries(e.data); setProd(p.data);
         setFlock(f.data); setFarmSheds(sh.data.filter(x => x.farm === f.data.farm && x.active)); setMoves(mv.data);
         setLoading(false);
+        // A closed flock always shows its report; an active one only after "Report to date".
+        if (f.data.status === 'CLOSED' || wantReport.current) {
+          layerAPI.flockReport(id).then(r => setReport(r.data)).catch(() => {});
+        } else setReport(null);
       })
       .catch(() => setLoading(false));
     changeRequestAPI.list({ app: 'layer', flock: id, status: 'pending' }).then(r => setPending(r.data)).catch(() => setPending([]));
@@ -60,6 +74,29 @@ export default function LayerFlockDetail() {
       await layerAPI.moveBirds({ flock: id, ...move, birds: parseInt(move.birds) || 0 });
       setMsg(`Moved ${move.birds} birds.`);
       setMove({ from_shed: '', to_shed: '', birds: '', date: todayISO() });
+      load();
+    } catch (err) { setError(errText(err)); }
+  };
+
+  const showReportNow = () => {
+    wantReport.current = true;
+    layerAPI.flockReport(id).then(r => setReport(r.data)).catch(err => setError(errText(err)));
+  };
+  const doClose = async () => {
+    setClosing(false); setError(''); setMsg('');
+    try {
+      await layerAPI.closeFlock(id, { date: closeDate });
+      setMsg(`${flock?.name || 'Flock'} closed.`);
+      setShowSell(false);
+      load();
+    } catch (err) { setError(errText(err)); }
+  };
+  const doReopen = async () => {
+    setError(''); setMsg('');
+    try {
+      await layerAPI.reopenFlock(id);
+      wantReport.current = false;
+      setMsg('Flock reopened.');
       load();
     } catch (err) { setError(errText(err)); }
   };
@@ -99,13 +136,31 @@ export default function LayerFlockDetail() {
           <button className="back-link" onClick={() => navigate('/layer/flocks')}>&larr; Flocks</button>
           <h1>{s.flock_name}</h1>
           <p className="farm-meta">{s.farm_name} · placed {fmtDate(s.placement_date)} · week {Math.floor(s.age_days / 7)} (day {s.age_days}) · {fmt(s.bird_count)} birds placed
-            {s.status !== 'ACTIVE' && ' · closed'}</p>
+            {s.status !== 'ACTIVE' && ` · closed${flock?.closed_on ? ` ${fmtDate(flock.closed_on)}` : ''}`}</p>
         </div>
-        {s.status === 'ACTIVE' && <button className="btn btn-primary" onClick={() => setShowDaily(!showDaily)}>+ Daily Entry</button>}
+        <div className="no-print" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {s.status === 'ACTIVE' && <button className="btn btn-secondary" onClick={() => setShowSell(!showSell)}>Sell spent hens</button>}
+          {s.status === 'ACTIVE' && !report && <button className="btn btn-secondary" onClick={showReportNow}>Report to date</button>}
+          {isAdmin && s.status === 'ACTIVE' && (
+            <button className="btn btn-secondary" disabled={s.live_birds > 0} onClick={() => { setCloseDate(todayISO()); setClosing(true); }}>Close flock</button>)}
+          {isAdmin && s.status !== 'ACTIVE' && <button className="btn btn-secondary" onClick={doReopen}>Reopen flock</button>}
+          {s.status === 'ACTIVE' && <button className="btn btn-primary" onClick={() => setShowDaily(!showDaily)}>+ Daily Entry</button>}
+        </div>
       </div>
+      {isAdmin && s.status === 'ACTIVE' && s.live_birds > 0 && (
+        <p className="muted small no-print" role="note">{fmt(s.live_birds)} birds still in the flock — sell or record them first</p>
+      )}
 
       {error && <div className="error-msg" role="alert">{error}</div>}
       {msg && <div className="alert-banner alert-banner-success" role="status">{msg}</div>}
+
+      {showSell && s.status === 'ACTIVE' && (
+        <SellSpentHens flockId={id} sheds={flockSheds}
+                       onCancel={() => setShowSell(false)}
+                       onDone={(m) => { setShowSell(false); setMsg(m); load(); }} />
+      )}
+
+      {report && <FlockReport report={report} onPrint={() => window.print()} />}
 
       {showDaily && (
         <Panel title="Daily entry">
@@ -327,6 +382,13 @@ export default function LayerFlockDetail() {
           </div>
         ) : <p className="panel-body muted">No costs charged yet.</p>}
       </Panel>
+      {closing && (
+        <ConfirmModal open title="Close flock"
+          message={<>Close {s.flock_name}? No birds are left in it. Its cost centre is retired and its figures are final; you can reopen it later.
+            {' '}<label className="muted small" htmlFor="close-date">Closing date </label>
+            <input id="close-date" type="date" value={closeDate} max={todayISO()} onChange={e => setCloseDate(e.target.value)} /></>}
+          confirmText="Close flock" onConfirm={doClose} onCancel={() => setClosing(false)} />
+      )}
     </div>
   );
 }

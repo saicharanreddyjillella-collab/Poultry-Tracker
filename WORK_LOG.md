@@ -1430,3 +1430,24 @@ settings admin-only; plant user = feed only.
   used logout before it existed, unused imports and variables, empty catches.
 - CI runs `npm run lint` before the unit tests.
 - No behaviour change: backend, vitest 63, e2e 186 green.
+
+### Layer Phase 2 · L14 — Spent hens and flock close-out  ✅ DONE
+(built by Sonnet from an Opus brief; reviewed by Opus)
+- Sell spent hens from a flock (or one of its sheds) by kg or per bird: a
+  sales invoice (Cull Hen Sales) tagged to the flock's cost centre, checked
+  against the trader's credit limit. The birds leave the flock's (and shed's)
+  count; laying % after the sale uses the birds still there.
+- Owner closes a flock once no birds are left (date not in the future or
+  before its last entry or sale); its cost centre is retired. Reopen undoes it.
+- Flock report (closed flocks, or "report to date"): birds (housed, deaths,
+  culls, sold, livability), eggs (total, per hen housed, peak and average
+  laying), feed (per egg, per dozen), and money the same way as the P&L —
+  revenue (eggs, spent hens) − costs = profit, per egg and per bird housed.
+  Printable.
+- Transactions gets a "Bird sales" tab; flocks show their closing date.
+- API: /api/layer/bird-sales/, flocks/<id>/report/, flocks/<id>/close/ and
+  /reopen/ (owner only).
+- Review fixes: the bird count is checked with the flock locked (two sales at
+  once can't sell the same birds); a spent-hen sale on a closed flock can't be
+  undone until the flock is reopened (it would bring birds back to a closed flock).
+- Tests: layer_farm/tests/test_spent_hens.py (23); e2e layer-spent-hens.spec (3).
