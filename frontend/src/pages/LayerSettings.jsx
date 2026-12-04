@@ -11,9 +11,12 @@ export default function LayerSettings() {
   const [form, setForm] = useState({ farm: '', name: '', capacity: '' });
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
+  const [grades, setGrades] = useState([]);
+  const [gradeName, setGradeName] = useState('');
 
-  const load = () => Promise.all([layerAPI.farms(), layerAPI.sheds()]).then(([f, s]) => {
+  const load = () => Promise.all([layerAPI.farms(), layerAPI.sheds(), layerAPI.eggGrades()]).then(([f, s, g]) => {
     setFarms(f.data); setSheds(s.data);
+    setGrades([...g.data].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)));
     setForm(x => ({ ...x, farm: x.farm || (f.data[0]?.id ?? '') }));
   }).catch(e => setError(getErrorMessage(e)));
   useEffect(() => { load(); }, []);
@@ -30,6 +33,12 @@ export default function LayerSettings() {
     e.preventDefault();
     act(() => layerAPI.createShed({ farm: form.farm, name: form.name.trim(), capacity: form.capacity || 0, sort_order: sheds.length + 1 }),
       `Added ${form.name.trim()}.`, () => setForm(f => ({ ...f, name: '', capacity: '' })));
+  };
+
+  const addGrade = (e) => {
+    e.preventDefault();
+    const name = gradeName.trim();
+    act(() => layerAPI.createEggGrade({ name, sort_order: grades.length + 1 }), `Added ${name}.`, () => setGradeName(''));
   };
 
   return (
@@ -75,6 +84,34 @@ export default function LayerSettings() {
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(() => layerAPI.updateShed(s.id, { active: !s.active }), `${s.name} updated.`)}>
                         {s.active ? 'Mark not in use' : 'Use again'}</button>
                       <button type="button" className="btn btn-secondary btn-sm btn-danger-text" onClick={() => act(() => layerAPI.removeShed(s.id), `Removed ${s.name}.`)}>Remove</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Egg grades" actions={<span className="muted small">used when “Grade eggs” is on</span>}>
+        <form className="inline-form" onSubmit={addGrade} aria-label="Add grade">
+          <div className="form-group"><label htmlFor="grade-name">Grade name</label>
+            <input id="grade-name" value={gradeName} required placeholder="e.g. Jumbo" onChange={e => setGradeName(e.target.value)} /></div>
+          <button type="submit" className="btn btn-primary">Add grade</button>
+        </form>
+        {grades.length > 0 && (
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone" aria-label="Egg grades">
+              <thead><tr><th>Grade</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                {grades.map(g => (
+                  <tr key={g.id}>
+                    <td className="cell-main"><span className="cell-title">{g.name}</span></td>
+                    <td className="cell-action">{g.active ? <Chip tone="ok">In use</Chip> : <Chip>Not in use</Chip>}</td>
+                    <td className="cell-wide row-actions">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(() => layerAPI.updateEggGrade(g.id, { active: !g.active }), `${g.name} updated.`)}>
+                        {g.active ? 'Mark not in use' : 'Use again'}</button>
+                      <button type="button" className="btn btn-secondary btn-sm btn-danger-text" onClick={() => act(() => layerAPI.removeEggGrade(g.id), `Removed ${g.name}.`)}>Remove</button>
                     </td>
                   </tr>
                 ))}

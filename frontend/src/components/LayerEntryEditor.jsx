@@ -3,6 +3,8 @@ import { layerAPI, getErrorMessage } from '../api/client';
 import useApprovalSave from '../utils/useApprovalSave';
 import ReasonDialog from './ReasonDialog';
 import { fmtDate } from '../utils/format';
+import useEggGrades, { gradesPayload } from '../utils/useEggGrades';
+import GradeInputs from './GradeInputs';
 
 const FIELDS = [['eggs', 'Eggs laid', 'numeric'], ['broken', 'Broken', 'numeric'], ['feed_kg', 'Feed (kg)', 'decimal'],
   ['mortality', 'Mortality', 'numeric'], ['culls', 'Culls', 'numeric']];
@@ -14,6 +16,14 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { run, dialogProps } = useApprovalSave();
+  const { all } = useEggGrades();
+  // A graded entry is edited by grade (retired grades it used included); an entry made before
+  // grading was switched on keeps its single eggs figure.
+  const had = Object.keys(entry.grades || {});
+  const shown = (all || []).filter(g => g.active || had.includes(String(g.id)));
+  const graded = had.length > 0;
+  const [gradeVals, setGradeVals] = useState(Object.fromEntries(Object.entries(entry.grades || {}).map(([k, v]) => [k, String(v)])));
+  const fields = graded ? FIELDS.filter(([k]) => k !== 'eggs') : FIELDS;
 
   const go = async (call, done) => {
     setBusy(true); setError('');
@@ -30,7 +40,8 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
 
   const save = (e) => {
     e.preventDefault();
-    const changed = Object.fromEntries(FIELDS.map(([k]) => [k, form[k] === '' ? 0 : form[k]]));
+    const changed = Object.fromEntries(fields.map(([k]) => [k, form[k] === '' ? 0 : form[k]]));
+    if (graded) changed.grades = gradesPayload(gradeVals);
     go((extra) => layerAPI.updateDailyEntry(entry.id, { ...changed, ...extra }), `Saved ${fmtDate(entry.date)}.`);
   };
   const remove = () => go((extra) => layerAPI.deleteDailyEntry(entry.id, extra), `Deleted the entry for ${fmtDate(entry.date)}.`);
@@ -39,8 +50,9 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
     <>
     <form className="entry-editor" onSubmit={save} aria-label={`Edit entry ${entry.date}${entry.shed_name ? ` ${entry.shed_name}` : ''}`}>
       <p className="muted small">{fmtDate(entry.date)}{entry.shed_name ? ` · ${entry.shed_name}` : ''}{entry.entered_by ? ` · entered by ${entry.entered_by}` : ''}</p>
+      {graded && shown.length > 0 && <GradeInputs grades={shown} values={gradeVals} broken={form.broken} onChange={setGradeVals} />}
       <div className="qe-grid qe-grid-3">
-        {FIELDS.map(([k, label, mode]) => (
+        {fields.map(([k, label, mode]) => (
           <label key={k}>{label}<input inputMode={mode} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>
         ))}
       </div>

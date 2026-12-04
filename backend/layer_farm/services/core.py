@@ -284,31 +284,36 @@ def create_expense(*, date, account_code, amount, mode='CASH',
 
 # ───────────────────── EGG SALE + settlement ─────────────────────
 
-def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=None):
-    """Sell eggs (trays) to a trader, tagged to a flock. Dr trader / Cr Egg
-    Sales. Reduces egg stock conceptually (tracked via flock)."""
+def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=None, grade=None):
+    """Sell eggs (trays) to a trader, tagged to a flock and, when grading is on, a grade.
+    Dr trader / Cr Egg Sales. Stock is checked for that grade (no grade = ungraded eggs)."""
     trays = D(trays); rate = D(rate_per_tray)
     if trays <= 0 or rate <= 0:
         raise ValidationError("Trays and rate must be positive.")
     eggs_needed = trays * EGGS_PER_TRAY
-    available = egg_stock_on_hand(flock)
+    graded = any(k is not None for k in flock.egg_stock_by_grade())
+    if grade is not None or graded:
+        available = flock.egg_stock_by_grade().get(grade.id if grade else None, 0)
+        what = f"{grade.name} eggs" if grade else "ungraded eggs"
+    else:
+        available, what = egg_stock_on_hand(flock), "eggs"
     if eggs_needed > available:
-        avail_trays = round(available / EGGS_PER_TRAY, 2)
+        avail_trays = round(D(available) / EGGS_PER_TRAY, 2)
         raise ValidationError(
-            f"Only {available} eggs ({avail_trays} trays) in stock for {flock.name}. "
-            f"Cannot sell {trays} trays. Record daily egg production first.")
+            f"Only {available} {what} ({avail_trays} trays) in stock for {flock.name}. "
+            f"Cannot sell {trays} trays." + ("" if grade or graded else " Record daily egg production first."))
     amount = (trays * rate).quantize(Decimal('0.01'))
 
     with transaction.atomic():
         v = post_voucher(
             date=date, vtype='SALE',
-            narration=f"Egg sale to {party.name}: {trays} trays",
+            narration=f"Egg sale to {party.name}: {trays} trays" + (f" {grade.name}" if grade else ""),
             business=BUSINESS, source_module='layer.eggsale', user=user,
             lines=[{'account': _acc('DEBTORS'), 'party': party, 'debit': amount},
                    {'account': _acc('EGGSALES'), 'credit': amount}],
         )
         sale = EggSale.objects.create(
-            party=party, flock=flock, date=date, trays=trays,
+            party=party, flock=flock, grade=grade, date=date, trays=trays,
             rate_per_tray=rate, amount=amount, note=note, voucher=v, created_by=user,
         )
     balance = party.balance()

@@ -51,6 +51,21 @@ class Shed(models.Model):
         return f"{self.name} @ {self.farm.code}"
 
 
+class EggGrade(models.Model):
+    """An egg grade the owner sells by (Large, Medium, …). Used when 'Grade eggs' is on
+    (Settings): the daily entry splits good eggs by grade, stock is kept by grade, and each
+    grade is sold at its own rate. Broken eggs stay in the entry's own 'broken' count."""
+    name = models.CharField(max_length=40, unique=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['sort_order', 'name']
+
+    def __str__(self):
+        return self.name
+
+
 class LayerFlock(models.Model):
     """One batch of layer birds. Costs accumulate here; eggs/sales too."""
     STATUS = [('ACTIVE', 'Active'), ('CLOSED', 'Closed')]
@@ -121,9 +136,35 @@ class LayerFlock(models.Model):
         broken = self.daily_entries.aggregate(b=models.Sum('broken'))['b'] or 0
         return self.total_eggs - broken - self.eggs_sold
 
+    def egg_stock_by_grade(self):
+        """{grade_id or None: eggs on hand}. None = eggs entered without grades (before grading
+        was switched on, or with it off). Good eggs only; broken never enter stock."""
+        from decimal import Decimal as _D
+        stock = {}
+        for e in self.daily_entries.prefetch_related('grades'):
+            graded = list(e.grades.all())
+            if graded:
+                for g in graded:
+                    stock[g.grade_id] = stock.get(g.grade_id, 0) + g.eggs
+            else:
+                stock[None] = stock.get(None, 0) + e.eggs - e.broken
+        for row in self.egg_sales.exclude(voucher__is_reversed=True).values('grade_id').annotate(t=models.Sum('trays')):
+            stock[row['grade_id']] = stock.get(row['grade_id'], 0) - int((row['t'] or _D(0)) * 30)
+        return stock
+
     @property
     def egg_revenue(self):
         return self.egg_sales.exclude(voucher__is_reversed=True).aggregate(t=models.Sum('amount'))['t'] or Decimal('0')
+
+
+class DailyEntryGrade(models.Model):
+    """Good eggs of one grade in a daily entry (when 'Grade eggs' is on)."""
+    entry = models.ForeignKey('DailyEntry', on_delete=models.CASCADE, related_name='grades')
+    grade = models.ForeignKey(EggGrade, on_delete=models.PROTECT, related_name='entry_lines')
+    eggs = models.PositiveIntegerField()
+
+    class Meta:
+        unique_together = ('entry', 'grade')
 
 
 class FlockShed(models.Model):
@@ -321,6 +362,8 @@ class EggSale(models.Model):
     STATUS = [('PENDING', 'Pending'), ('PARTLY', 'Partly Paid'), ('PAID', 'Paid')]
     party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name='layer_egg_sales')
     flock = models.ForeignKey(LayerFlock, on_delete=models.PROTECT, related_name='egg_sales')
+    grade = models.ForeignKey(EggGrade, on_delete=models.PROTECT, null=True, blank=True, related_name='sales',
+                              help_text="Grade sold (when grading is on); empty = ungraded eggs")
     date = models.DateField()
     trays = models.DecimalField(max_digits=12, decimal_places=2, help_text="1 tray = 30 eggs")
     rate_per_tray = models.DecimalField(max_digits=10, decimal_places=2)
@@ -337,7 +380,8 @@ class EggSale(models.Model):
         ordering = ['-date', '-id']
 
     def __str__(self):
-        return f"Egg sale {self.date} {self.party.name} {self.trays} trays"
+        g = f" {self.grade.name}" if self.grade_id else ''
+        return f"Egg sale {self.date} {self.party.name} {self.trays} trays{g}"
 
     @property
     def amount_due(self):

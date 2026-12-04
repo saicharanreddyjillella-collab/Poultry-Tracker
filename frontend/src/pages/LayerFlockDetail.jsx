@@ -5,6 +5,8 @@ import { todayISO } from '../utils/dates';
 import { Panel, StatTile } from '../components/ui';
 import { fmtDate } from '../utils/format';
 import useLayerRules from '../utils/useLayerRules';
+import useEggGrades, { gradesPayload } from '../utils/useEggGrades';
+import GradeInputs from '../components/GradeInputs';
 import LayerEntryEditor from '../components/LayerEntryEditor';
 import PendingChanges from '../components/PendingChanges';
 import { changeRequestAPI } from '../api/client';
@@ -27,6 +29,9 @@ export default function LayerFlockDetail() {
   const [pending, setPending] = useState([]);
   const rules = useLayerRules();
   const bySheds = !!rules?.layer_track_by_shed;
+  const { grades } = useEggGrades();
+  const graded = grades?.length > 0;
+  const [dailyGrades, setDailyGrades] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -66,12 +71,14 @@ export default function LayerFlockDetail() {
     try {
       await layerAPI.createDailyEntry({
         flock: id, date: daily.date, ...(daily.shed ? { shed: Number(daily.shed) } : {}),
-        eggs: parseInt(daily.eggs) || 0, broken: parseInt(daily.broken) || 0,
+        ...(graded ? { grades: gradesPayload(dailyGrades) } : { eggs: parseInt(daily.eggs) || 0 }),
+        broken: parseInt(daily.broken) || 0,
         feed_kg: parseFloat(daily.feed_kg) || 0,
         mortality: parseInt(daily.mortality) || 0, culls: parseInt(daily.culls) || 0,
       });
       setShowDaily(false);
       setDaily({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+      setDailyGrades({});
       load();
     } catch (err) { setError(errText(err)); }
   };
@@ -111,9 +118,10 @@ export default function LayerFlockDetail() {
                     {flockSheds.filter(x => x.live_birds > 0).map(x => <option key={x.shed} value={x.shed}>{x.name} ({x.live_birds.toLocaleString('en-IN')})</option>)}
                   </select></div>
               )}
-              <div className="form-group"><label>Eggs laid</label><input type="text" inputMode="numeric" value={daily.eggs} onChange={e => setDaily({ ...daily, eggs: e.target.value })} /></div>
+              {!graded && <div className="form-group"><label>Eggs laid</label><input type="text" inputMode="numeric" value={daily.eggs} onChange={e => setDaily({ ...daily, eggs: e.target.value })} /></div>}
               <div className="form-group"><label>Broken</label><input type="text" inputMode="numeric" value={daily.broken} onChange={e => setDaily({ ...daily, broken: e.target.value })} /></div>
             </div>
+            {graded && <GradeInputs grades={grades} values={dailyGrades} broken={daily.broken} onChange={setDailyGrades} />}
             <div className="form-row">
               <div className="form-group"><label>Feed (kg)</label><input type="text" inputMode="decimal" value={daily.feed_kg} onChange={e => setDaily({ ...daily, feed_kg: e.target.value })} /></div>
               <div className="form-group"><label>Mortality</label><input type="text" inputMode="numeric" value={daily.mortality} onChange={e => setDaily({ ...daily, mortality: e.target.value })} /></div>

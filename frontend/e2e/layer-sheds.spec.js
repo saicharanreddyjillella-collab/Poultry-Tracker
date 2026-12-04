@@ -22,7 +22,7 @@ test('admin adds sheds and switches tracking by shed on', async ({ page }) => {
     await add.getByRole('button', { name: 'Add shed' }).click();
     await expect(page.getByRole('status')).toContainText(`Added ${name}`);
   }
-  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.getByRole('region', { name: 'Sheds' }).locator('tbody tr')).toHaveCount(3);
   const rules = page.getByRole('form', { name: 'Rules' });
   await rules.getByLabel('Track flocks by shed').check();
   await rules.getByRole('button', { name: 'Save rules' }).click();

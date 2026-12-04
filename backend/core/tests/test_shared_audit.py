@@ -132,3 +132,17 @@ def test_a_layer_setting_shows_in_the_layer_trail(owner):
     owner.put('/api/settings/rules/?app=layer', {'layer_track_by_shed': True}, format='json')
     row = AuditLog.objects.filter(model='AppSetting').latest('id')
     assert row.app == 'layer' and row.object_repr
+
+
+def test_saving_the_rules_page_logs_only_what_changed(auth_admin):
+    from core.models import AuditLog
+    before = AuditLog.objects.count()
+    r = auth_admin.put('/api/settings/rules/?app=layer', {
+        'layer_track_by_shed': True, 'layer_egg_grading': False, 'layer_edit_window_days': 3,
+        'layer_alert_laying_drop': 5, 'layer_alert_mortality_pct': 0.1, 'layer_alert_feed_drop_pct': 10}, format='json')
+    assert r.status_code == 200
+    rows = list(AuditLog.objects.order_by('-id')[:AuditLog.objects.count() - before])
+    assert [x.app for x in rows] == ['layer'] and 'Track flocks by shed' in str(rows[0].__dict__)
+    # saving the same values again writes nothing
+    auth_admin.put('/api/settings/rules/?app=layer', {'layer_track_by_shed': True, 'layer_edit_window_days': 3}, format='json')
+    assert AuditLog.objects.count() == before + 1

@@ -109,8 +109,24 @@ def dashboard(request):
     per_day = dict(DailyEntry.objects.filter(date__gte=start, date__lte=today)
                    .values_list('date').annotate(t=Sum('eggs')))
     trend = [per_day.get(start + timedelta(days=i), 0) for i in range(14)]
+    stock_by_grade = []
+    from core import app_settings
+    grading = bool(app_settings.get('layer_egg_grading'))
+    if grading:
+        from ..models import EggGrade
+        tot = {}
+        for f in flocks:
+            if f.status == 'ACTIVE':
+                for k, n in f.egg_stock_by_grade().items():
+                    tot[k] = tot.get(k, 0) + n
+        names = {g.id: g.name for g in EggGrade.objects.all()}
+        order = {g.id: (g.sort_order, g.name) for g in EggGrade.objects.all()}
+        stock_by_grade = [{'grade': k, 'name': names.get(k, 'Ungraded'), 'eggs': n}
+                          for k, n in sorted(tot.items(), key=lambda kv: order.get(kv[0], (9999, '')))
+                          if n]
     return Response({
         'flocks': rows,
+        'egg_grading': grading, 'egg_stock_by_grade': stock_by_grade,
         'total_cost': tot_cost, 'total_revenue': tot_rev,
         'net_position': tot_rev - tot_cost, 'active_birds': tot_birds,
         'today': str(today), 'eggs_today': eggs_today,

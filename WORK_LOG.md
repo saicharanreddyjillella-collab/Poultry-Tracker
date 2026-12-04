@@ -1244,3 +1244,20 @@ settings admin-only; plant user = feed only.
 - Bugs found: the reason box sat inside the edit form — a form inside a form
   submits the outer one, so the reason never went. Moved outside.
 - Tests: layer_farm/tests/test_edit_window.py (6); e2e layer-edit-window.spec (3).
+
+### Layer Phase 1 · step 6 — Egg grading (L7)  ✅ DONE
+- Grades (Large, Medium, Small, Double yolk, Dirty to start) are kept on Layer
+  Settings → Egg grades by the owner; a used grade is marked not in use rather
+  than removed. Everyone in Layer can read the list.
+- With "Grade eggs" on, the daily entry (phone quick entry, flock page, entry
+  editor) asks for good eggs per grade; eggs laid = graded + broken and is
+  worked out on screen. An entry made before grading keeps its single eggs
+  figure and is edited that way.
+- Egg stock is kept per grade (eggs entered before grading show as Ungraded);
+  Today shows stock by grade. An egg sale picks a grade and is checked against
+  that grade's stock.
+- Bugs found: saving the Rules page wrote every setting, so the activity log
+  showed settings nobody changed, and a first-time setting was logged twice.
+  Now only changed values are written, once.
+- Tests: layer_farm/tests/test_grading.py (11), core shared audit (+1);
+  e2e layer-grading.spec (4).
