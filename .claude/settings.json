@@ -1,0 +1,22 @@
+{
+  "model": "opusplan",
+  "permissions": {
+    "allow": [
+      "Bash(bash scripts/test-backend.sh:*)",
+      "Bash(bash scripts/test-frontend.sh:*)",
+      "Bash(bash scripts/test-e2e.sh:*)",
+      "Bash(bash scripts/check-all.sh:*)",
+      "Bash(bash scripts/test-db.sh:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm test:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Read(./**/.env*)"
+    ]
+  }
+}
