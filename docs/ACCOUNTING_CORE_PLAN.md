@@ -3,6 +3,41 @@
 Status: agreed with the owner on 4 Dec 2026, before Layer Phase 3. The aim: the core works like Tally. Built by Claude Code (Sonnet writes,
 Opus reviews each step). Read `docs/ACCOUNTING_DESIGN.md` §14 first: everything here extends it.
 
+## Current scope (4 Dec 2026, supersedes the order below)
+
+The owner does **not** want a copy of Tally. Keep only the Tally basics the books need, and build what
+Tally can't do: follow each flock's money. The feature list with ids (F = flock, G = Tally's gaps,
+B = foundations) is the claude.ai doc "Accounting core — features needed now". Build in this order,
+one feature per commit, tests green, push after each:
+
+1. **B1 businesses as settings**: §1 below.
+2. **B2 account groups**: §2 below, Tally's group tree. Reports must not change by a paisa.
+3. **The flock report.** Each flock is a cost centre; open its report for any date. It shows
+   life-to-date figures, plus a column for a chosen period:
+   - **Flock card**: flock, shed, breed; placed on; age; phase (rearing or laying); birds placed,
+     died, culled, sold and alive; mortality % against the breed standard.
+   - **Production**: eggs laid (by grade if grading is on); hen-day %; eggs per hen housed against
+     the standard; eggs sold, used, broken and in stock; feed eaten as kg, g per bird per day and kg
+     per dozen.
+   - **Costs**: chicks, feed (at batch cost), medicine and vaccines, labour and supervision, shed
+     share. Each as a total, per bird housed and per egg, and each opens to its entries.
+   - **Income**: egg sales billed (with average rate against NECC), cull and spent-hen sales,
+     manure, eggs in stock at cost to produce (F7), total earned, money received, and still due by
+     customer and age.
+   - **Where it stands**: profit or loss to date; money still tied up (cost − received); payback week,
+     or weeks to go at the current rate; cost per egg against sale rate; break-even egg rate.
+   - **Roll-up**: to shed and whole farm. The same report serves a Feeds broiler batch, with birds and
+     kg sold in place of eggs.
+4. **G3 overhead sharing rules**: electricity, labour and so on, shared across flocks by bird-days,
+   eggs or feed kg, run at month end, so the "shed share" line is real.
+5. **G1 fixed asset register with monthly depreciation**, charged to the shed or business.
+6. Then **B3–B6** (contra and credit/debit notes only; GST on purchases only; bank ticking; core
+   reports with drill-down), then **B7, B8, F13, G4**, then the rest as use shows the need.
+
+**Not now:** the flock-as-asset write-off (F3, F4); orders, delivery and receipt notes; reversing
+journals and memo as types; ratio analysis; full GST returns; the Tally export; Tally-style keyboard
+entry (§9 below is parked). §3 is cut down to what step 6 lists.
+
 ## Owner's decisions
 
 | Question | Decision |

@@ -25,9 +25,9 @@ Docs: `docs/ARCHITECTURE.md` (apps, core, access, API map), `docs/ACCOUNTING_DES
 Accounting Core — Feature Scope"). Every finished piece of work gets an entry in `WORK_LOG.md`, and
 the docs are updated when behaviour changes.
 
-**Current work: finishing the accounting core before Layer Phase 3** — follow
-`docs/ACCOUNTING_CORE_PLAN.md` step by step (C7 → groups → voucher types → GST → bank → reports →
-Chicken Center periodic → Feeds history → keyboard entry). The aim: the core works like Tally, one step per branch of work, tests and an Opus review before the next step.
+**Current work: finishing the accounting core before Layer Phase 3** — follow the "Current scope"
+section at the top of `docs/ACCOUNTING_CORE_PLAN.md`: B1 → B2 → flock report → overhead sharing → fixed
+assets → the rest. Not a Tally copy; one feature per commit, tests green, push after each.
 
 ## Branches
 
