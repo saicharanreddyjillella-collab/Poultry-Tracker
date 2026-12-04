@@ -290,6 +290,10 @@ export const inventoryAPI = {
   createItem: (data) => API.post('/inventory/items/', data),
   updateItem: (id, data) => API.put(`/inventory/items/${id}/`, data),
   stockOnHand: (params) => API.get('/inventory/stock-on-hand/', { params }),
+  stockValue: (params) => API.get('/inventory/stock-value/', { params }),
+  counts: (params) => API.get('/inventory/counts/', { params }),
+  postCount: (data) => API.post('/inventory/counts/', data),
+  patchItem: (id, data) => API.patch(`/inventory/items/${id}/`, data),
   stockGroups: (params) => API.get('/inventory/stock-groups/', { params }),
   createStockGroup: (data) => API.post('/inventory/stock-groups/', data),
 };

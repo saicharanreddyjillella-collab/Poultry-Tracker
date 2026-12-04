@@ -22,9 +22,10 @@ def D(v):
 
 @transaction.atomic
 def record_movement(*, item, mtype, qty, unit, date, business='chicken_center',
-                    voucher=None, source_module='', source_ref='', note=''):
+                    voucher=None, source_module='', source_ref='', note='', value=None):
     """Record one stock movement, converting the entered unit → the item's
-    base unit so on-hand math stays consistent."""
+    base unit so on-hand math stays consistent. `value` is its cost: pass what was paid for stock
+    coming in; stock going out (or a count gain) is valued at the item's average cost when left out."""
     if isinstance(unit, str):
         unit = Unit.objects.get(symbol=unit)
     qty = D(qty)
@@ -48,12 +49,19 @@ def record_movement(*, item, mtype, qty, unit, date, business='chicken_center',
     else:
         raise ValidationError(f"Unknown movement type: {mtype}")
 
+    if value is None:
+        if mtype in ('PURCHASE_IN', 'PRODUCE_IN'):
+            value = Decimal('0')
+        else:
+            from .valuation import average_cost
+            value = (base_qty * average_cost(item, business, upto=date)).quantize(Decimal('0.01'))
+
     return StockMovement.objects.create(
         item=item, date=date, type=mtype,
         qty_in_base=qty_in, qty_out_base=qty_out,
         entered_qty=qty, entered_unit=unit, business=business,
         voucher=voucher, source_module=source_module, source_ref=source_ref,
-        note=note,
+        note=note, value=D(value),
     )
 
 
@@ -71,6 +79,6 @@ def reverse_movements_for_voucher(voucher):
             item=sm.item, date=sm.date, type='ADJUST',
             qty_in_base=sm.qty_out_base, qty_out_base=sm.qty_in_base,
             entered_qty=sm.entered_qty, entered_unit=sm.entered_unit,
-            business=sm.business, voucher=voucher,
+            business=sm.business, voucher=voucher, value=sm.value,
             note=f"Reversal of movement #{sm.id}",
         )

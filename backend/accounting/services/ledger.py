@@ -2,9 +2,31 @@
 Read-side accounting services — everything derived from entries, never stored.
 Party statements, account ledgers, trial balance, P&L.
 """
+import os
+from datetime import timedelta
 from decimal import Decimal
 from django.db.models import Sum
 from ..models import Account, Party, Voucher, Entry
+
+
+# Closing stock (C11). Businesses whose purchases are booked as expenses carry their stock on hand
+# at average cost into the P&L (closing − opening stock) and the balance sheet, like Tally does.
+# Inventory fills STOCK_VALUER at start-up (fn(business, upto) -> value); accounting never imports it.
+STOCK_VALUER = None
+PERIODIC_STOCK = set(filter(None, os.environ.get('PERIODIC_STOCK_BUSINESSES', 'layer').split(',')))
+
+
+def closing_stock(business, upto):
+    if not business or business not in PERIODIC_STOCK or STOCK_VALUER is None:
+        return Decimal('0')
+    return Decimal(STOCK_VALUER(business, upto))
+
+
+def _stock_change(business, date_from, date_to):
+    """(opening, closing) stock value for a period."""
+    if not business or business not in PERIODIC_STOCK or STOCK_VALUER is None:
+        return Decimal('0'), Decimal('0')
+    return closing_stock(business, date_from - timedelta(days=1)), closing_stock(business, date_to)
 
 
 def party_ledger(party, date_from=None, date_to=None):
@@ -102,11 +124,13 @@ def profit_and_loss(date_from, date_to, business=None):
         # Income is credit-normal, Expense is debit-normal
         return (c - d) if atype == 'INCOME' else (d - c)
 
-    income = total_for('INCOME')
-    expense = total_for('EXPENSE')
+    opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
+    income = total_for('INCOME') + closing
+    expense = total_for('EXPENSE') + opening
     return {
         'date_from': date_from, 'date_to': date_to,
         'income': income, 'expense': expense, 'profit': income - expense,
+        'opening_stock': opening, 'closing_stock': closing,
     }
 
 
@@ -132,6 +156,11 @@ def pnl_detailed(date_from, date_to, business=None):
 
     income_lines = lines_for('INCOME')
     expense_lines = lines_for('EXPENSE')
+    opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
+    if closing:
+        income_lines.append({'code': 'CLOSINGSTOCK', 'name': 'Closing stock (at average cost)', 'amount': closing})
+    if opening:
+        expense_lines.insert(0, {'code': 'OPENINGSTOCK', 'name': 'Opening stock (at average cost)', 'amount': opening})
     income = sum((r['amount'] for r in income_lines), Decimal('0'))
     expense = sum((r['amount'] for r in expense_lines), Decimal('0'))
     return {
@@ -233,6 +262,14 @@ def balance_sheet(upto=None, business=None):
         elif acc.type == 'EXPENSE':
             expense_total += n   # debit-normal
 
+    # Stock on hand (businesses that expense their purchases): an asset, and it lowers the cost of
+    # what was used, so it adds to earnings.
+    stock = closing_stock(business, upto)
+    if stock:
+        assets.append({'code': 'CLOSINGSTOCK', 'name': 'Stock on hand (at average cost)', 'amount': stock})
+        total_assets += stock
+        income_total += stock
+
     # Net profit for the period folds into equity.
     current_earnings = income_total - expense_total
     if current_earnings != 0:
@@ -293,3 +330,8 @@ def cost_centre_report(business, date_from=None, date_to=None):
     untagged = {'income': inc, 'cost': cost, 'profit': inc - cost}
     rows.sort(key=lambda r: (not r['active'], r['name']))
     return {'rows': rows, 'untagged': untagged}
+
+
+def _as_date(d):
+    from datetime import date
+    return date.fromisoformat(d) if isinstance(d, str) else d

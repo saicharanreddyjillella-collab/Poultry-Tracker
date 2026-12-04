@@ -34,7 +34,7 @@ class ItemSerializer(serializers.ModelSerializer):
                   'stock_group', 'stock_group_name', 'stock_group_path',
                   'rate_basis', 'business',
                   'sales_account', 'purchase_account', 'stock_account',
-                  'active', 'stock_on_hand']
+                  'reorder_level', 'active', 'stock_on_hand']
 
     def get_stock_on_hand(self, obj):
         return obj.stock_on_hand()

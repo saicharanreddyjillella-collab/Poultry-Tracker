@@ -5,7 +5,7 @@ from rest_framework.response import Response
 
 from ..models import LayerFlock, FlockCost
 from ..production import daily_rows
-from ..alerts import dashboard_alerts
+from ..alerts import dashboard_alerts, stock_alerts
 
 
 @api_view(['GET'])
@@ -129,7 +129,7 @@ def dashboard(request):
     return Response({
         'flocks': rows,
         'egg_grading': grading, 'egg_stock_by_grade': stock_by_grade,
-        'alerts': dashboard_alerts(flocks, today, split_on),
+        'alerts': dashboard_alerts(flocks, today, split_on) + stock_alerts(),
         'total_cost': tot_cost, 'total_revenue': tot_rev,
         'net_position': tot_rev - tot_cost, 'active_birds': tot_birds,
         'today': str(today), 'eggs_today': eggs_today,

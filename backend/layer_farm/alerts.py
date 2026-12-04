@@ -92,3 +92,17 @@ def dashboard_alerts(flocks, today, split_on):
             out += alerts_for(f, today)
     order = {'danger': 0, 'warn': 1}
     return sorted(out, key=lambda a: (order[a['level']], a['name']))
+
+
+def stock_alerts():
+    """Feed, medicine and other stock at or below its reorder level (C11)."""
+    from inventory.services import low_stock
+    return [{'flock_id': None, 'flock_name': None, 'shed': None, 'name': r['name'], 'date': None,
+             'kind': 'stock', 'level': 'warn',
+             'message': f"{r['name']}: {_n(r['qty'])} {r['unit']} left — reorder level {_n(r['reorder_level'])} {r['unit']}."}
+            for r in low_stock('layer')]
+
+
+def _n(d):
+    """8.000 → 8, 2.500 → 2.5"""
+    return f"{d.normalize():f}"

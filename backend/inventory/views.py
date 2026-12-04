@@ -95,3 +95,52 @@ def stock_on_hand_view(request):
         'stock': it.stock_on_hand(business=biz),
     } for it in qs]
     return Response({'rows': rows})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def stock_value_view(request):
+    """Stock on hand at average cost (C11): ?business=&upto=YYYY-MM-DD."""
+    from datetime import date
+    from .services import stock_value
+    biz = request.query_params.get('business')
+    if not biz:
+        return Response({'detail': 'business is needed.'}, status=400)
+    upto = request.query_params.get('upto')
+    return Response(stock_value(biz, date.fromisoformat(upto) if upto else None))
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def stock_counts(request):
+    """GET ?business=: past counts with their lines. POST {business, date, note?, counts: [{item, counted}]}:
+    post a physical count; each difference moves stock at average cost."""
+    from django.core.exceptions import ValidationError
+    from .models import StockCount
+    from .services import post_count
+    biz = request.query_params.get('business') or request.data.get('business')
+    if not biz:
+        return Response({'detail': 'business is needed.'}, status=400)
+    if request.method == 'GET':
+        out = []
+        for sc in StockCount.objects.filter(business=biz).prefetch_related('lines__item__base_unit')[:50]:
+            out.append({'id': sc.id, 'date': str(sc.date), 'note': sc.note, 'difference_value': sc.difference_value,
+                        'by': (sc.created_by.get_full_name() or sc.created_by.username) if sc.created_by else '',
+                        'lines': [{'item': l.item.name, 'unit': l.item.base_unit.symbol, 'book_qty': l.book_qty,
+                                   'counted_qty': l.counted_qty, 'difference': l.difference, 'avg_cost': l.avg_cost,
+                                   'value': l.value} for l in sc.lines.all()]})
+        return Response(out)
+    d = request.data
+    try:
+        counts = []
+        for c in d.get('counts') or []:
+            if c.get('counted') in (None, ''):
+                continue
+            item = Item.objects.get(id=c['item'])
+            counts.append({'item': item, 'counted': c['counted']})
+        sc = post_count(business=biz, date=d.get('date'), counts=counts, user=request.user, note=d.get('note', ''))
+    except Item.DoesNotExist:
+        return Response({'error': 'Unknown item.'}, status=400)
+    except ValidationError as e:
+        return Response({'error': e.messages[0]}, status=400)
+    return Response({'id': sc.id, 'difference_value': sc.difference_value}, status=201)
