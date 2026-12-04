@@ -1,15 +1,6 @@
 from decimal import Decimal
 from django.db import models
-
-# Which business a record belongs to — for filtering/reporting only, never
-# for accounting logic. The core treats all businesses identically.
-BUSINESS_CHOICES = [
-    ('chicken_center', 'Sai Charan Chicken Center'),
-    ('feeds', 'Sai Ram Feeds'),
-    ('layer', 'Layer Farm'),
-    ('common', 'Common / Shared'),
-]
-
+from ..validators import known_business
 
 class Account(models.Model):
     """A line in the chart of accounts. Its type fixes its normal balance
@@ -34,7 +25,7 @@ class Account(models.Model):
     # nets to nothing for the business and only shows in profit per flock (cost centres).
     PNL_GROUP = [('COGS', 'Cost of goods sold'), ('OPEX', 'Operating expense'), ('FLOCK', 'Charged to flocks')]
     pnl_group = models.CharField(max_length=5, choices=PNL_GROUP, default='OPEX')
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='common')
+    business = models.CharField(max_length=20, validators=[known_business], default='common')
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

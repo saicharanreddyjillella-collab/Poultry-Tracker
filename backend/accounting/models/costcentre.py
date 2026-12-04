@@ -1,5 +1,5 @@
 from django.db import models
-from .account import BUSINESS_CHOICES
+from ..validators import known_business
 
 
 class CostCentre(models.Model):
@@ -10,7 +10,7 @@ class CostCentre(models.Model):
 
     name = models.CharField(max_length=120)
     kind = models.CharField(max_length=8, choices=KIND, default='OTHER')
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES)
+    business = models.CharField(max_length=20, validators=[known_business])
     parent = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='children')
     source_module = models.CharField(max_length=40, blank=True)
     source_ref = models.CharField(max_length=40, blank=True)
@@ -28,6 +28,7 @@ class CostCentre(models.Model):
     @classmethod
     def for_record(cls, *, source_module, source_ref, name, kind, business):
         """The centre an app record has, made the first time it's asked for (name kept current)."""
+        known_business(business)
         c, made = cls.objects.get_or_create(source_module=source_module, source_ref=str(source_ref),
                                             defaults={'name': name, 'kind': kind, 'business': business})
         if not made and c.name != name:

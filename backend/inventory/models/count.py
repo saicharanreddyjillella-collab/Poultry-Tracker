@@ -1,14 +1,14 @@
 from decimal import Decimal
 from django.contrib.auth.models import User
 from django.db import models
-from accounting.models import BUSINESS_CHOICES
+from accounting.validators import known_business
 from .item import Item
 
 
 class StockCount(models.Model):
     """A physical count (C11): what was counted against what the books said. Each difference
     moves stock (a loss out as shrinkage, a gain in) valued at the item's average cost."""
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES)
+    business = models.CharField(max_length=20, validators=[known_business])
     date = models.DateField()
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')

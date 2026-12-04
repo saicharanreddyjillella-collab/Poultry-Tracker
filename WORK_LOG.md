@@ -1523,3 +1523,18 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
 ### Decision: L12 feed phases parked
 - Owner: feed formulas change too often for phases to be worth tracking. Parked like L9; if ever built, an admin
   switch, off by default. Feed batches already record their ingredients and cost per kg.
+
+### B1: businesses as settings (accounting core)
+- Each business now has its own settings in the app (Settings → Business details): name, legal name, address,
+  state, phone, PAN, GSTIN, invoice and supplier-bill number starts, WhatsApp name; and, behind a confirmation,
+  how stock is treated and whether it is GST-registered. Owner only; a Layer manager can read Layer's.
+- Filled from the server's current settings on upgrade: numbers (SRL/…, SRL-B/…), stock treatment, WhatsApp
+  names and every report stay as they were. The old environment variables are read once, then retire.
+- Printed invoices take their heading (name, address, phone) from these settings, not from the build's brand
+  name, and say "Invoice" unless the business is GST-registered ("Tax invoice").
+- A business code that doesn't exist is now refused everywhere one is accepted (it used to be stored or give
+  an empty report).
+- Number starts can't be shared between businesses or between invoices and bills; the financial year's first
+  month can't change once there are entries.
+- Bugs found: Layer payment receipts on WhatsApp were signed with the Chicken Center's name; the Mac's test environment was Python 3.9 / Django 4.2 against the project's 3.12 / 5.2 (rebuilt).
+- Tests: accounting/tests/test_businesses.py; e2e layer-business.spec.js.

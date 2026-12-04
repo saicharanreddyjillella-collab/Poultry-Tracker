@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.db import models
-from .account import Account, BUSINESS_CHOICES
+from ..validators import known_business
+from .account import Account
 
 
 class Party(models.Model):
@@ -21,7 +22,7 @@ class Party(models.Model):
     pan = models.CharField(max_length=15, blank=True)
     party_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='BOTH')
     control_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='parties')
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='chicken_center')
+    business = models.CharField(max_length=20, validators=[known_business], default='chicken_center')
     # Credit terms (C10): blank = no limit / no set days.
     credit_limit = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
                                        help_text="Most this party may owe us at once")

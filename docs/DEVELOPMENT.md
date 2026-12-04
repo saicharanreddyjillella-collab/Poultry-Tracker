@@ -86,8 +86,8 @@ old-style data and migrates forward (example: `backend/layer_farm/tests/test_mig
 Names, logos, address and colours come from build-time variables read by
 `frontend/src/config/brand.js`: `cp frontend/.env.example frontend/.env`, edit (e.g.
 `VITE_BRAND_LAYER_NAME`), `npm run build`. Blank keys use the defaults. Only `.env.example` is committed.
-WhatsApp messages are signed per business (`core/whatsapp.py`, env `WHATSAPP_NAME_<BUSINESS>`);
-invoice number prefixes come from `INVOICE_PREFIX_<BUSINESS>` (defaults SRL, SRF, SCC).
+WhatsApp names, invoice letterheads and number prefixes are each business's settings in the database
+(`accounting.Business`, Settings → Business details), not build or server variables.
 
 ## Claude Code
 

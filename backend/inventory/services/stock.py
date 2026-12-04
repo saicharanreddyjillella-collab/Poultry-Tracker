@@ -11,6 +11,7 @@ import datetime as dt
 from decimal import Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
+from accounting.services.businesses import require as require_business
 from ..models import Unit, Item, StockMovement
 
 IN_TYPES = {'PURCHASE_IN', 'PRODUCE_IN'}
@@ -29,6 +30,7 @@ def record_movement(*, item, mtype, qty, unit, date, business='chicken_center',
     coming in; stock going out (or a count gain) is valued at the item's average cost when left out."""
     if isinstance(unit, str):
         unit = Unit.objects.get(symbol=unit)
+    require_business(business)
     qty = D(qty)
     if qty < 0:
         raise ValidationError("Stock quantity cannot be negative.")

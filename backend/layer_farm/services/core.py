@@ -493,7 +493,7 @@ def create_collection(*, party, date, amount, mode='CASH', note='', user=None, a
 
     balance = party.balance()
     res = wa.send_whatsapp(party.phone, wa.build_collection_message(
-        customer_name=party.name, amount=amount, mode=mode, balance=balance))
+        customer_name=party.name, amount=amount, mode=mode, balance=balance, business=BUSINESS))
     Collection.objects.filter(id=coll.id).update(whatsapp_status=res['status'])
     coll.whatsapp_status = res['status']
     return coll

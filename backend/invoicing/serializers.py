@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from accounting.services import businesses
+
 from .models import Invoice, InvoiceLine
 
 
@@ -20,14 +22,25 @@ class InvoiceSerializer(serializers.ModelSerializer):
     party_gst = serializers.CharField(source='party.gst_number', read_only=True)
     cancelled = serializers.BooleanField(read_only=True)
     lines = InvoiceLineSerializer(many=True, read_only=True)
+    business_info = serializers.SerializerMethodField()
     due = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
         fields = ['id', 'kind', 'number', 'business', 'party', 'party_name', 'party_phone', 'party_address',
-                  'party_gst', 'date', 'due_date', 'ref_no', 'subtotal', 'discount', 'total', 'note',
+                  'party_gst', 'business_info', 'date', 'due_date', 'ref_no', 'subtotal', 'discount', 'total', 'note',
                   'voucher', 'source_module', 'cancelled', 'whatsapp_status', 'lines', 'due', 'status', 'created_at']
+
+    def get_business_info(self, obj):
+        """The letterhead: who the invoice is from (or the bill is to), as set in the business's settings."""
+        seen = self.context.setdefault('businesses', {})
+        if obj.business not in seen:
+            b = businesses.get(obj.business)
+            seen[obj.business] = {k: getattr(b, k) for k in
+                                  ('name', 'legal_name', 'address', 'state', 'state_code', 'phone', 'pan',
+                                   'gstin', 'gst_registered')}
+        return seen[obj.business]
 
     def _paid(self, obj):
         paid = self.context.get('paid')

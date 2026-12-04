@@ -2,18 +2,17 @@
 Read-side accounting services — everything derived from entries, never stored.
 Party statements, account ledgers, trial balance, P&L.
 """
-import os
 from datetime import timedelta
 from decimal import Decimal
 from django.db.models import Sum
 from ..models import Account, Party, Voucher, Entry
+from .businesses import is_periodic, periodic_codes
 
 
 # Closing stock (C11). Businesses whose purchases are booked as expenses carry their stock on hand
 # at average cost into the P&L (closing − opening stock) and the balance sheet, like Tally does.
 # Inventory fills STOCK_VALUER at start-up (fn(business, upto) -> value); accounting never imports it.
 STOCK_VALUER = None
-PERIODIC_STOCK = set(filter(None, os.environ.get('PERIODIC_STOCK_BUSINESSES', 'layer').split(',')))
 
 
 def closing_stock(business, upto):
@@ -22,8 +21,8 @@ def closing_stock(business, upto):
     if STOCK_VALUER is None:
         return Decimal('0')
     if not business:
-        return sum((closing_stock(b, upto) for b in sorted(PERIODIC_STOCK)), Decimal('0'))
-    if business not in PERIODIC_STOCK:
+        return sum((Decimal(STOCK_VALUER(b, upto)) for b in periodic_codes()), Decimal('0'))
+    if not is_periodic(business):
         return Decimal('0')
     return Decimal(STOCK_VALUER(business, upto))
 
@@ -133,7 +132,7 @@ def pnl_detailed(date_from, date_to, business=None):
       = Net profit
 
     Stock is valued at average cost (businesses that book purchases as expenses, see
-    PERIODIC_STOCK). Charges of stock to flocks (pnl_group FLOCK) net to nothing for the business
+    the business's stock method). Charges of stock to flocks (pnl_group FLOCK) net to nothing for the business
     and are left out here; they show in profit per flock. The older keys (income_lines,
     expense_lines, income, expense, profit) are kept for existing screens and exports."""
     qs = Entry.objects.filter(account__type__in=('INCOME', 'EXPENSE'),

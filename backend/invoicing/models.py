@@ -9,13 +9,14 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.db import models
 
-from accounting.models import Account, BUSINESS_CHOICES, CostCentre, Party, Voucher
+from accounting.models import Account, CostCentre, Party, Voucher
+from accounting.validators import known_business
 from inventory.models import Item, Unit
 
 
 class InvoiceCounter(models.Model):
     """Last number used per business, kind and financial year (April–March)."""
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES)
+    business = models.CharField(max_length=20, validators=[known_business])
     kind = models.CharField(max_length=4)
     fy = models.CharField(max_length=5)                     # "26-27"
     last = models.PositiveIntegerField(default=0)
@@ -29,7 +30,7 @@ class Invoice(models.Model):
 
     kind = models.CharField(max_length=4, choices=KIND)
     number = models.CharField(max_length=30, unique=True, help_text="e.g. SRL/26-27/0001")
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES)
+    business = models.CharField(max_length=20, validators=[known_business])
     party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name='invoices')
     date = models.DateField()
     due_date = models.DateField(null=True, blank=True)

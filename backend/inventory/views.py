@@ -3,6 +3,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from accounting.params import business_param, checked_business
+
 from .models import Unit, Item, StockMovement, StockGroup
 from .serializers import (
     UnitSerializer, ItemSerializer, StockMovementSerializer, StockGroupSerializer,
@@ -22,7 +24,7 @@ class StockGroupViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        biz = self.request.query_params.get('business')
+        biz = business_param(self.request)
         if biz:
             # Ensure the business has a Primary group, then return its groups.
             StockGroup.primary_for(biz)
@@ -45,7 +47,7 @@ class ItemViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        biz = self.request.query_params.get('business')
+        biz = business_param(self.request)
         kind = self.request.query_params.get('kind')
         group = self.request.query_params.get('stock_group')
         if biz:
@@ -73,7 +75,7 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         item = self.request.query_params.get('item')
-        biz = self.request.query_params.get('business')
+        biz = business_param(self.request)
         if item:
             qs = qs.filter(item_id=item)
         if biz:
@@ -85,7 +87,7 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
 @permission_classes([IsAuthenticated])
 def stock_on_hand_view(request):
     """Current stock for every item (optionally filtered by business)."""
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     qs = Item.objects.select_related('base_unit').filter(active=True)
     if biz:
         qs = qs.filter(business=biz)
@@ -103,7 +105,7 @@ def stock_value_view(request):
     """Stock on hand at average cost (C11): ?business=&upto=YYYY-MM-DD."""
     from datetime import date
     from .services import stock_value
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     if not biz:
         return Response({'detail': 'business is needed.'}, status=400)
     upto = request.query_params.get('upto')
@@ -118,7 +120,7 @@ def stock_counts(request):
     from django.core.exceptions import ValidationError
     from .models import StockCount
     from .services import post_count
-    biz = request.query_params.get('business') or request.data.get('business')
+    biz = checked_business(request.query_params.get('business') or request.data.get('business'))
     if not biz:
         return Response({'detail': 'business is needed.'}, status=400)
     if request.method == 'GET':

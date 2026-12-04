@@ -9,27 +9,25 @@ server env to go live — no code change.
 Env:
   WHATSAPP_PROVIDER = console | interakt
   WHATSAPP_API_KEY  = <provider key>          (interakt)
-  WHATSAPP_BUSINESS_NAME = Sai Charan Chicken Center
+The name a message is signed with is each business's own setting (accounting.Business).
 """
 import os
 import logging
 
 logger = logging.getLogger('whatsapp')
 
-BUSINESS_NAME = os.environ.get('WHATSAPP_BUSINESS_NAME') or 'Sai Charan Chicken Center'   # blank = default
-_NAMES = {'chicken_center': BUSINESS_NAME, 'feeds': 'Sai Ram Feeds', 'layer': 'Sai Ram Layer Farm'}
-
 
 def business_name(business):
-    """Name a message is signed with, per business (env WHATSAPP_NAME_<BUSINESS> overrides)."""
-    return os.environ.get(f'WHATSAPP_NAME_{business.upper()}') or _NAMES.get(business, BUSINESS_NAME)
+    """Name a message is signed with: the business's WhatsApp name in its settings (B1)."""
+    from accounting.services.businesses import whatsapp_name
+    return whatsapp_name(business)
 
 
 # ─── message builders (single source of wording) ───
 
-def build_sale_message(*, customer_name, weight_kg, amount, balance):
+def build_sale_message(*, customer_name, weight_kg, amount, balance, business='chicken_center'):
     return (
-        f"*{BUSINESS_NAME}*\n"
+        f"*{business_name(business)}*\n"
         f"Namaste {customer_name},\n"
         f"Sale: {weight_kg} kg — ₹{amount:,.0f}\n"
         f"Outstanding balance: ₹{balance:,.0f}\n"
@@ -37,9 +35,9 @@ def build_sale_message(*, customer_name, weight_kg, amount, balance):
     )
 
 
-def build_collection_message(*, customer_name, amount, mode, balance):
+def build_collection_message(*, customer_name, amount, mode, balance, business='chicken_center'):
     return (
-        f"*{BUSINESS_NAME}*\n"
+        f"*{business_name(business)}*\n"
         f"Namaste {customer_name},\n"
         f"Payment received: ₹{amount:,.0f} ({mode})\n"
         f"Balance remaining: ₹{balance:,.0f}\n"

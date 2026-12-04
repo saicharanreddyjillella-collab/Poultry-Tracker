@@ -5,14 +5,41 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from datetime import date
 
-from .models import Account, CostCentre, Party, Voucher
-from .serializers import AccountSerializer, CostCentreSerializer, PartySerializer, VoucherSerializer
+from .models import Account, Business, CostCentre, Party, Voucher
+from .params import business_param, checked_business
+from .serializers import AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer, VoucherSerializer
 from .services import party_ledger, account_ledger, trial_balance, profit_and_loss, pnl_detailed, cash_book, balance_sheet
 
 
 def _filter_business(qs, request):
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     return qs.filter(business=biz) if biz else qs
+
+
+class BusinessViewSet(viewsets.ModelViewSet):
+    """Each business's settings (B1), by code. The owner reads and changes them; someone with a role
+    in one app may read that business (to print its invoices) but change nothing."""
+    queryset = Business.objects.all()
+    serializer_class = BusinessSerializer
+    permission_classes = [IsAuthenticated]
+    lookup_field = 'code'
+    http_method_names = ['get', 'patch', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        from core.app_access import APPS, is_owner, roles
+        qs = super().get_queryset()
+        if not is_owner(self.request.user):
+            qs = qs.filter(code__in=[APPS[a][1] for a in roles(self.request.user)])
+        biz = business_param(self.request)
+        return qs.filter(code=biz) if biz else qs
+
+    def perform_update(self, serializer):
+        from rest_framework.exceptions import PermissionDenied
+        from core.app_access import is_owner
+        if not is_owner(self.request.user):
+            raise PermissionDenied('Only the owner changes a business\'s settings.')
+        serializer.save()
 
 
 class AccountViewSet(viewsets.ModelViewSet):
@@ -160,7 +187,7 @@ def account_statement(request, account_id):
     account = get_object_or_404(Account, id=account_id)
     df = request.query_params.get('from')
     dt = request.query_params.get('to')
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     return Response(account_ledger(account, date_from=df, date_to=dt, business=biz))
 
 
@@ -168,7 +195,7 @@ def account_statement(request, account_id):
 @permission_classes([IsAuthenticated])
 def trial_balance_view(request):
     upto = request.query_params.get('upto')
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     return Response(trial_balance(upto=upto, business=biz))
 
 
@@ -177,7 +204,7 @@ def trial_balance_view(request):
 def profit_and_loss_view(request):
     df = request.query_params.get('from') or date.today().replace(day=1).isoformat()
     dt = request.query_params.get('to') or date.today().isoformat()
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     detailed = request.query_params.get('detailed') == '1'
     if detailed:
         return Response(pnl_detailed(df, dt, business=biz))
@@ -189,7 +216,7 @@ def profit_and_loss_view(request):
 def cash_book_view(request):
     df = request.query_params.get('from') or date.today().replace(day=1).isoformat()
     dt = request.query_params.get('to') or date.today().isoformat()
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     return Response(cash_book(df, dt, business=biz))
 
 
@@ -197,7 +224,7 @@ def cash_book_view(request):
 @permission_classes([IsAuthenticated])
 def outstanding_view(request):
     """Who owes what (and what we owe). Positive = receivable, negative = payable."""
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     qs = Party.objects.all()
     if biz:
         qs = qs.filter(business=biz)
@@ -220,7 +247,7 @@ def outstanding_view(request):
 def ageing_view(request):
     """Who owes what and for how long: ?business=&side=receivable|payable&as_of=YYYY-MM-DD."""
     from .services import ageing
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     side = request.query_params.get('side', 'receivable')
     if not biz or side not in ('receivable', 'payable'):
         return Response({'detail': 'business and side (receivable or payable) are needed.'}, status=400)
@@ -233,7 +260,7 @@ def ageing_view(request):
 def cost_centre_view(request):
     """Profit per cost centre: ?business=&from=&to=."""
     from .services.ledger import cost_centre_report
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     if not biz:
         return Response({'detail': 'business is needed.'}, status=400)
     df, dt = request.query_params.get('from'), request.query_params.get('to')
@@ -249,7 +276,7 @@ def book_lock(request):
     """GET: current lock date for a business (?business=). POST (admin only):
     set closed_through to lock, or null/empty to re-open. Logged."""
     from .models import BookLock
-    biz = request.query_params.get('business') or request.data.get('business') or 'chicken_center'
+    biz = checked_business(request.query_params.get('business') or request.data.get('business')) or 'chicken_center'
 
     if request.method == 'GET':
         return Response({'business': biz, 'closed_through': BookLock.closed_date_for(biz)})
@@ -271,5 +298,5 @@ def book_lock(request):
 @permission_classes([IsAuthenticated])
 def balance_sheet_view(request):
     upto = request.query_params.get('upto')
-    biz = request.query_params.get('business')
+    biz = business_param(request)
     return Response(balance_sheet(upto=upto, business=biz))

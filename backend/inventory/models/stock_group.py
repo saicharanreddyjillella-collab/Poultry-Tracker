@@ -1,5 +1,5 @@
 from django.db import models
-from accounting.models import BUSINESS_CHOICES
+from accounting.validators import known_business
 
 
 class StockGroup(models.Model):
@@ -11,7 +11,7 @@ class StockGroup(models.Model):
     under = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True,
                               related_name='children',
                               help_text="Parent group. Null only for the business's Primary group.")
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='layer')
+    business = models.CharField(max_length=20, validators=[known_business], default='layer')
     is_primary = models.BooleanField(default=False)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)

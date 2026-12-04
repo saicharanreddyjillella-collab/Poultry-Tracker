@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { accountingAPI, layerAPI, getErrorMessage } from '../api/client';
+import BusinessSection from '../components/BusinessSection';
 import RulesSection from '../components/RulesSection';
 import { Chip, Panel } from '../components/ui';
 import { fmtNum } from '../utils/format';
@@ -63,6 +64,8 @@ export default function LayerSettings() {
           <p className="farm-meta">Switches for how the layer farm is kept. Only the admin can change them.</p>
         </div>
       </div>
+
+      <BusinessSection codes={['layer']} />
 
       <RulesSection app="layer" />
 
