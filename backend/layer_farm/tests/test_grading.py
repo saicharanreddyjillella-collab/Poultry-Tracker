@@ -144,3 +144,28 @@ def test_used_grade_cannot_be_deleted(owner, flock, grading):
     r = owner.delete(f'/api/layer/egg-grades/{L.id}/')
     assert r.status_code == 400
     assert owner.patch(f'/api/layer/egg-grades/{L.id}/', {'active': False}, format='json').status_code == 200
+
+
+def test_grading_starts_the_day_it_is_switched_on(owner, flock):
+    """Off is normal (just the egg count). Switched on: entries from that day are graded; a late
+    entry for a day before it is still a plain egg count."""
+    from django.utils import timezone
+    r = owner.put('/api/settings/rules/?app=layer', {'layer_egg_grading': True}, format='json')
+    assert r.status_code == 200
+    AppSetting.objects.filter(key='layer_egg_grading').update(updated_at=timezone.now() - datetime.timedelta(days=2))
+    since = str(TODAY - datetime.timedelta(days=2))
+    row = next(x for x in owner.get('/api/settings/rules/', {'app': 'layer'}).data if x['key'] == 'layer_egg_grading')
+    assert row['since'] == since
+    before = post_entry(owner, flock, date=str(TODAY - datetime.timedelta(days=3)), eggs=860)
+    assert before.status_code == 201 and before.data['grades'] == {}
+    on_day = post_entry(owner, flock, date=since, eggs=860)
+    assert on_day.status_code == 400 and 'grades' in on_day.data
+    # saving the page again (same value) doesn't move the start day
+    owner.put('/api/settings/rules/?app=layer', {'layer_egg_grading': True, 'layer_edit_window_days': 3}, format='json')
+    row = next(x for x in owner.get('/api/settings/rules/', {'app': 'layer'}).data if x['key'] == 'layer_egg_grading')
+    assert row['since'] == since
+
+
+def test_deaths_alert_margin_is_the_admins(owner, manager):
+    assert owner.put('/api/settings/rules/?app=layer', {'layer_alert_mortality_pct': '0.5'}, format='json').status_code == 200
+    assert manager.put('/api/settings/rules/?app=layer', {'layer_alert_mortality_pct': '0.2'}, format='json').status_code == 403

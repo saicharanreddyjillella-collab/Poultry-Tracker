@@ -30,9 +30,9 @@ export default function LayerFlockDetail() {
   const [pending, setPending] = useState([]);
   const rules = useLayerRules();
   const bySheds = !!rules?.layer_track_by_shed;
-  const { grades } = useEggGrades();
-  const graded = grades?.length > 0;
+  const { grades, gradedOn } = useEggGrades();
   const [dailyGrades, setDailyGrades] = useState({});
+  const graded = gradedOn(daily.date);          // days before grading was switched on stay plain counts
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();

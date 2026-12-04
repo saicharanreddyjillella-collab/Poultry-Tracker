@@ -24,9 +24,10 @@ SETTINGS = {
     'layer_egg_grading': {
         'app': 'layer',
         'name': 'Grade eggs',
-        'description': 'On: the daily entry splits good eggs by grade (the grades are set below), egg stock is kept '
-                       'by grade and each grade can be sold at its own rate. Off: eggs are counted as one.',
-        'type': 'bool', 'default': False, 'group': 'How the farm is kept',
+        'description': 'Off (normal): the daily entry takes just the number of eggs. On: from the day it is '
+                       'switched on, good eggs are entered by grade (the grades are set below), egg stock is kept by '
+                       'grade and each grade is sold on its own. Days before that stay as plain egg counts.',
+        'type': 'bool', 'default': False, 'group': 'How the farm is kept', 'dated': True,
     },
     'layer_edit_window_days': {
         'app': 'layer',
@@ -69,6 +70,15 @@ def get(key):
     spec = SETTINGS[key]
     row = AppSetting.objects.filter(key=key).values_list('value', flat=True).first()
     return spec['default'] if row is None else row
+
+
+def changed_on(key):
+    """Local date the setting last took its current value (None while it is at its default).
+    Saving the same value again doesn't touch the row, so this is when it was switched."""
+    from django.utils import timezone
+    from .models import AppSetting
+    at = AppSetting.objects.filter(key=key).values_list('updated_at', flat=True).first()
+    return timezone.localdate(at) if at else None
 
 
 def all_values():

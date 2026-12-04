@@ -1289,3 +1289,12 @@ settings admin-only; plant user = feed only.
   (layer_farm/production.py), used by the report and the alerts.
 - Tests: layer_farm/tests/test_alerts.py (12); e2e layer-alerts.spec (3).
 - Bugs found: none.
+
+### Layer · after Phase 1 review
+- Grading starts the day the admin switches it on: off is normal (just the
+  egg count); on, entries for that day onward are by grade, and a late entry
+  for an earlier day stays a plain count. Settings shows "On since <date>".
+  The start day is when the value last changed (re-saving the page leaves it).
+- Deaths alert margin confirmed as the admin's setting (managers can't change it).
+- CI fix: regions.spec clicked "Region" and also matched "My regions" — exact match.
+- Tests: test_grading.py (+2); e2e layer-grading.spec (+1).
