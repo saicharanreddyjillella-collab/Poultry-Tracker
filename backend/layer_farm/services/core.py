@@ -1,6 +1,7 @@
 """
-Layer Farm services — coordinate the accounting core (post_voucher) and
-inventory (record_movement), and accumulate per-flock cost (FlockCost rows).
+Layer Farm services — coordinate the accounting core (post_voucher, invoices) and
+inventory (record_movement). A flock's income and costs are the entries tagged to its cost
+centre; what a trader owes, bill by bill, is the core's receivables (C10).
 
 Pattern mirrors chicken_center: each action is atomic; money + stock + flock
 cost move together. WhatsApp fires after commit, best-effort.
@@ -15,8 +16,8 @@ from inventory.models import Item
 from inventory.services import record_movement, reverse_movements_for_voucher
 from invoicing.services import create_invoice, invoice_text
 from ..models import (
-    BUSINESS, LayerFlock, FlockCost, Purchase, FeedBatch, FeedBatchInput,
-    FeedToFlock, Application, EggSale, Collection, Allocation, Payment, Expense,
+    BUSINESS, LayerFlock, Purchase, FeedBatch, FeedBatchInput,
+    FeedToFlock, Application, EggSale, Collection, Payment, Expense,
 )
 # WhatsApp — the shared pluggable sender/messages (core.whatsapp).
 from core import whatsapp as wa
@@ -36,12 +37,6 @@ def flock_centre(flock):
     """The flock's cost centre (C12): its income and costs are tagged to it."""
     return CostCentre.for_record(source_module='layer.flock', source_ref=flock.id, name=flock.name,
                                  kind='FLOCK', business=BUSINESS)
-
-
-def _charge_flock(flock, date, category, amount, note='', voucher=None):
-    """Add a cost line to a flock."""
-    FlockCost.objects.create(flock=flock, date=date, category=category,
-                             amount=D(amount), note=note, voucher=voucher)
 
 
 # ───────────────────── PURCHASES (from vendor) ─────────────────────
@@ -77,9 +72,6 @@ def create_purchase(*, vendor, kind, date, qty, rate, item=None, unit=None,
                     'stock': kind in _PUR_STOCK_IN,
                     'cost_centre': flock_centre(flock) if flock else None}])
         v, amount = inv.voucher, inv.total
-        if kind == 'CHICK':
-            _charge_flock(flock, date, 'CHICK', amount,
-                          note=f"{int(qty)} chicks", voucher=v)
         return Purchase.objects.create(
             vendor=vendor, kind=kind, item=item, flock=flock, date=date,
             qty=qty, unit=unit, rate=rate, amount=amount, note=note,
@@ -207,7 +199,6 @@ def send_feed_to_flock(*, flock, feed_item, date, qty_kg, cost_per_kg=None,
         record_movement(item=feed_item, mtype='SALE_OUT', qty=qty_kg,
                         unit=feed_item.base_unit, date=date, business=BUSINESS,
                         voucher=v, source_module='layer.feedtoflock', value=amount)
-        _charge_flock(flock, date, 'FEED', amount, note=note, voucher=v)
         return FeedToFlock.objects.create(
             flock=flock, feed_item=feed_item, date=date, qty_kg=qty_kg,
             cost_per_kg=cpk, amount=amount, note=note, voucher=v, created_by=user,
@@ -234,7 +225,6 @@ def apply_to_flock(*, flock, kind, date, amount, item=None, qty=0, note='', user
             record_movement(item=item, mtype='SALE_OUT', qty=D(qty),
                             unit=item.base_unit, date=date, business=BUSINESS,
                             voucher=v, source_module='layer.application', value=amount)
-        _charge_flock(flock, date, kind, amount, note=note, voucher=v)
         return Application.objects.create(
             flock=flock, kind=kind, item=item, date=date, qty=D(qty),
             amount=amount, note=note, voucher=v, created_by=user,
@@ -272,7 +262,6 @@ def create_expense(*, date, account_code, amount, mode='CASH',
                     allocated += share
                 if share > 0:
                     shares.append((f, share))
-    category = 'LABOUR' if account_code == 'LABOUR' else 'OVERHEAD'
 
     with transaction.atomic():
         # One expense line per flock it is charged to, tagged to that flock's cost centre (C12).
@@ -283,8 +272,6 @@ def create_expense(*, date, account_code, amount, mode='CASH',
             business=BUSINESS, source_module='layer.expense', user=user,
             lines=debit_lines + [{'account': _acc(mode_acc), 'credit': amount}],
         )
-        for f, amt in shares:
-            _charge_flock(f, date, category, amt, note=note if flock else f"{note} (split)", voucher=v)
         return Expense.objects.create(
             date=date, account_code=account_code, amount=amount, mode=mode,
             split_across_flocks=split_across_flocks, note=note, voucher=v,
@@ -355,36 +342,8 @@ def create_collection(*, party, date, amount, mode='CASH', note='', user=None, a
             party=party, date=date, amount=amount, mode=mode, note=note,
             voucher=v, created_by=user,
         )
+        # Bills picked are set against first; the rest pays the oldest bills (core receivables).
         allocate(payment=v, party=party, against=against or [], user=user)
-        remaining = amount
-        picked = {int(a['bill']): D(a['amount']) for a in (against or []) if D(a['amount']) > 0}
-        pending = list(EggSale.objects
-                       .filter(party=party, status__in=['PENDING', 'PARTLY'])
-                       .exclude(voucher__is_reversed=True)
-                       .order_by('date', 'id').select_for_update(of=('self',)))
-        for bill in [b for b in pending if b.voucher_id in picked]:      # the bills picked, first
-            applied = min(bill.amount_due, picked[bill.voucher_id], remaining)
-            if applied > 0:
-                Allocation.objects.create(collection=coll, egg_sale=bill, amount=applied)
-                bill.amount_received += applied
-                bill.recompute_status()
-                bill.save(update_fields=['amount_received', 'status'])
-                remaining -= applied
-        for bill in pending:
-            if remaining <= 0:
-                break
-            due = bill.amount_due
-            if due <= 0:
-                continue
-            applied = min(due, remaining)
-            Allocation.objects.create(collection=coll, egg_sale=bill, amount=applied)
-            bill.amount_received += applied
-            bill.recompute_status()
-            bill.save(update_fields=['amount_received', 'status'])
-            remaining -= applied
-        if remaining > 0:
-            coll.advance = remaining
-            coll.save(update_fields=['advance'])
 
     balance = party.balance()
     res = wa.send_whatsapp(party.phone, wa.build_collection_message(
@@ -418,30 +377,9 @@ def create_payment(*, party, date, amount, mode='CASH', note='', user=None, agai
 # ───────────────────── REVERSAL ─────────────────────
 
 def reverse_transaction(voucher, user=None):
-    """Undo a layer transaction: money, stock, flock-cost, and bill allocations
-    together."""
+    """Undo a layer transaction: its money and stock together. What it paid or owed, and the
+    flock's income and costs, are read from the books, so they follow the reversal."""
     with transaction.atomic():
-        # Collection: undo allocations
-        coll = Collection.objects.filter(voucher=voucher).first()
-        if coll:
-            for a in coll.allocations.select_related('egg_sale'):
-                b = a.egg_sale
-                b.amount_received -= a.amount
-                if b.amount_received < 0:
-                    b.amount_received = D(0)
-                b.recompute_status()
-                b.save(update_fields=['amount_received', 'status'])
-            coll.allocations.all().delete()
-        # Egg sale reversed: drop allocations pointing to it -> advance
-        sale = EggSale.objects.filter(voucher=voucher).first()
-        if sale:
-            for a in sale.allocations.select_related('collection'):
-                c = a.collection
-                c.advance += a.amount
-                c.save(update_fields=['advance'])
-            sale.allocations.all().delete()
-        # Remove any flock-cost lines tied to this voucher
-        FlockCost.objects.filter(voucher=voucher).delete()
         reverse_movements_for_voucher(voucher)
         return reverse_voucher(voucher, user=user)
 

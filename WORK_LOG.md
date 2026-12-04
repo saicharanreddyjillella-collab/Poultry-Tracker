@@ -1405,3 +1405,17 @@ settings admin-only; plant user = feed only.
 - Chicken Center's shrinkage still credits Stock in Hand — left for Phase 4,
   when it moves to the same method.
 - Tests: accounting/tests/test_pnl.py (4); e2e layer-stock P&L check.
+
+### Gap fix 2 — One record each  ✅ DONE
+- Egg-sale paid status (paid / part / pending, amount due) is read from the
+  core's receivables (C10); Layer's own bill matching (Allocation, amount
+  received, status, collection advance) is gone.
+- A flock's earnings and costs are its cost centre in the books (C12): total
+  cost, cost breakdown, the costs list and net position (sales − costs) all
+  read from there; Layer's flock-cost lines (FlockCost) are gone. Net position
+  now counts every sale tagged to the flock (e.g. spent hens), not just eggs.
+- Migration carries the old records over first: Layer's collection-to-bill
+  matching becomes core bill allocations; any flock cost that wasn't tagged
+  becomes a charge to the flock (with its offset). Tested by stepping the
+  database back, writing old-style records and migrating forward.
+- Tests: layer_farm/tests/test_migrations.py (1), test_layer.py (+1).

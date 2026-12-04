@@ -4,9 +4,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from core.edit_window import EditWindowMixin
-from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, FlockCost, DailyEntry, EggGrade
+from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, DailyEntry, EggGrade
 from ..serializers import (
-    LayerFarmSerializer, LayerFlockSerializer, FlockCostSerializer,
+    LayerFarmSerializer, LayerFlockSerializer,
     DailyEntrySerializer, ShedSerializer, ShedTransferSerializer, EggGradeSerializer,
 )
 
@@ -101,6 +101,13 @@ class DailyEntryViewSet(EditWindowMixin, viewsets.ModelViewSet):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def flock_costs(request, flock_id):
-    """All cost lines charged to a flock, newest first."""
-    rows = FlockCost.objects.filter(flock_id=flock_id).order_by('-date', '-id')
-    return Response(FlockCostSerializer(rows, many=True).data)
+    """Every cost charged to a flock, newest first — the entries tagged to its cost centre."""
+    from accounting.models import Entry
+    f = LayerFlock.objects.get(id=flock_id)
+    c = f.cost_centre()
+    qs = (Entry.objects.filter(cost_centre=c, account__type='EXPENSE', voucher__is_reversed=False,
+                               voucher__reverses__isnull=True)
+          .select_related('voucher', 'account').order_by('-voucher__date', '-id')) if c else []
+    return Response([{'date': e.voucher.date, 'category': e.account.name, 'code': e.account.code,
+                      'amount': e.debit - e.credit, 'note': e.voucher.narration, 'voucher': e.voucher_id}
+                     for e in qs])

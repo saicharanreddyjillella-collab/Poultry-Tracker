@@ -123,9 +123,24 @@ class LayerFlock(models.Model):
 
     @property
     def total_cost(self):
-        """Everything accumulated against this flock (chicks + feed + med +
-        vaccine + overhead). Stored as FlockCost rows."""
-        return self.costs.aggregate(t=models.Sum('amount'))['t'] or Decimal('0')
+        """Everything charged to this flock — chicks, feed and medicine it used, its share of
+        expenses — read from its cost centre in the books (C12)."""
+        return sum((x['amount'] for x in self.cost_lines() if x['type'] == 'EXPENSE'), Decimal('0'))
+
+    @property
+    def income(self):
+        """All sales tagged to this flock (eggs, spent hens…), from its cost centre."""
+        return sum((x['amount'] for x in self.cost_lines() if x['type'] == 'INCOME'), Decimal('0'))
+
+    def cost_centre(self):
+        from accounting.models import CostCentre
+        return CostCentre.objects.filter(source_module='layer.flock', source_ref=str(self.id)).first()
+
+    def cost_lines(self, date_from=None, date_to=None):
+        """The flock's money by account, from its cost centre."""
+        from accounting.services.ledger import centre_lines
+        c = self.cost_centre()
+        return centre_lines(c, date_from, date_to) if c else []
 
     @property
     def total_eggs(self):
@@ -202,29 +217,6 @@ class ShedTransfer(models.Model):
 
     def __str__(self):
         return f"{self.birds} {self.flock.name}: {self.from_shed.name} → {self.to_shed.name}"
-
-
-class FlockCost(models.Model):
-    """One cost line charged to a flock. The running accumulation that answers
-    'this flock has cost ₹N so far'. category keeps it explainable."""
-    CATEGORY = [
-        ('CHICK', 'Chicks'), ('FEED', 'Feed'), ('MEDICINE', 'Medicine'),
-        ('VACCINE', 'Vaccine'), ('PREMIX', 'Premix'), ('LABOUR', 'Labour'),
-        ('OVERHEAD', 'Overhead'), ('OTHER', 'Other'),
-    ]
-    flock = models.ForeignKey(LayerFlock, on_delete=models.CASCADE, related_name='costs')
-    date = models.DateField()
-    category = models.CharField(max_length=10, choices=CATEGORY)
-    amount = models.DecimalField(max_digits=14, decimal_places=2)
-    note = models.CharField(max_length=200, blank=True)
-    voucher = models.ForeignKey(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='layer_costs')
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['-date', '-id']
-
-    def __str__(self):
-        return f"{self.flock.name} {self.category} ₹{self.amount}"
 
 
 class Purchase(models.Model):
@@ -369,7 +361,6 @@ class DailyEntry(models.Model):
 class EggSale(models.Model):
     """Egg sale to a trader, in trays (30 eggs), tagged to a flock.
     A bill: settleable oldest-first like Chicken Center."""
-    STATUS = [('PENDING', 'Pending'), ('PARTLY', 'Partly Paid'), ('PAID', 'Paid')]
     party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name='layer_egg_sales')
     flock = models.ForeignKey(LayerFlock, on_delete=models.PROTECT, related_name='egg_sales')
     grade = models.ForeignKey(EggGrade, on_delete=models.PROTECT, null=True, blank=True, related_name='sales',
@@ -378,8 +369,6 @@ class EggSale(models.Model):
     trays = models.DecimalField(max_digits=12, decimal_places=2, help_text="1 tray = 30 eggs")
     rate_per_tray = models.DecimalField(max_digits=10, decimal_places=2)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
-    amount_received = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
-    status = models.CharField(max_length=8, choices=STATUS, default='PENDING')
     note = models.CharField(max_length=200, blank=True)
     voucher = models.OneToOneField(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='layer_eggsale')
     invoice = models.OneToOneField('invoicing.Invoice', on_delete=models.SET_NULL, null=True, blank=True,
@@ -395,17 +384,6 @@ class EggSale(models.Model):
         g = f" {self.grade.name}" if self.grade_id else ''
         return f"Egg sale {self.date} {self.party.name} {self.trays} trays{g}"
 
-    @property
-    def amount_due(self):
-        return self.amount - self.amount_received
-
-    def recompute_status(self):
-        if self.amount_received <= 0:
-            self.status = 'PENDING'
-        elif self.amount_received >= self.amount:
-            self.status = 'PAID'
-        else:
-            self.status = 'PARTLY'
 
 
 class Collection(models.Model):
@@ -414,7 +392,6 @@ class Collection(models.Model):
     party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name='layer_collections')
     date = models.DateField()
     amount = models.DecimalField(max_digits=14, decimal_places=2)
-    advance = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     mode = models.CharField(max_length=6, choices=MODE, default='CASH')
     note = models.CharField(max_length=200, blank=True)
     voucher = models.OneToOneField(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='layer_collection')
@@ -424,13 +401,6 @@ class Collection(models.Model):
 
     class Meta:
         ordering = ['-date', '-id']
-
-
-class Allocation(models.Model):
-    """Links a Collection to the EggSale bills it settled."""
-    collection = models.ForeignKey(Collection, on_delete=models.CASCADE, related_name='allocations')
-    egg_sale = models.ForeignKey(EggSale, on_delete=models.PROTECT, related_name='allocations')
-    amount = models.DecimalField(max_digits=14, decimal_places=2)
 
 
 class Payment(models.Model):

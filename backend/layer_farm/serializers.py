@@ -1,7 +1,8 @@
+from decimal import Decimal
 from rest_framework import serializers
 from django.db import transaction
 from .models import (
-    LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, EggGrade, DailyEntryGrade, FlockCost, Purchase, FeedBatch, FeedBatchInput,
+    LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, EggGrade, DailyEntryGrade, Purchase, FeedBatch, FeedBatchInput,
     FeedToFlock, Application, DailyEntry, EggSale, Collection, Payment, Expense,
 )
 
@@ -131,12 +132,6 @@ class ShedTransferSerializer(serializers.ModelSerializer):
         if attrs['birds'] > have:
             raise serializers.ValidationError({'birds': f'{a.name} has {have} birds of this flock.'})
         return attrs
-
-
-class FlockCostSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = FlockCost
-        fields = ['id', 'flock', 'date', 'category', 'amount', 'note']
 
 
 class PurchaseSerializer(serializers.ModelSerializer):
@@ -311,8 +306,11 @@ class EggSaleSerializer(serializers.ModelSerializer):
     party_name = serializers.CharField(source='party.name', read_only=True)
     grade_name = serializers.CharField(source='grade.name', read_only=True, default=None)
     flock_name = serializers.CharField(source='flock.name', read_only=True)
-    amount_due = serializers.ReadOnlyField()
     is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
+    # Paid or not comes from the books (core receivables, C10) — Layer keeps no copy.
+    amount_due = serializers.SerializerMethodField()
+    amount_received = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
 
     class Meta:
         model = EggSale
@@ -320,7 +318,26 @@ class EggSaleSerializer(serializers.ModelSerializer):
                   'trays', 'rate_per_tray', 'amount', 'amount_received',
                   'amount_due', 'status', 'note', 'whatsapp_status',
                   'is_reversed', 'created_at', 'invoice', 'invoice_number']
-        read_only_fields = ['amount', 'amount_received', 'status', 'whatsapp_status']
+        read_only_fields = ['amount', 'whatsapp_status']
+
+    def _due(self, obj):
+        dues = self.context.setdefault('_dues', {})
+        if obj.party_id not in dues:
+            from accounting.services import open_items
+            dues[obj.party_id] = {b['voucher_id']: b['due'] for b in open_items(obj.party, 'receivable')['bills']}
+        if obj.voucher is None or obj.voucher.is_reversed:
+            return Decimal('0')
+        return dues[obj.party_id].get(obj.voucher_id, Decimal('0'))
+
+    def get_amount_due(self, obj):
+        return self._due(obj)
+
+    def get_amount_received(self, obj):
+        return obj.amount - self._due(obj)
+
+    def get_status(self, obj):
+        due = self._due(obj)
+        return 'PAID' if due <= 0 else ('PARTLY' if due < obj.amount else 'PENDING')
 
 
 class CollectionSerializer(serializers.ModelSerializer):
@@ -328,9 +345,9 @@ class CollectionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Collection
-        fields = ['id', 'party', 'party_name', 'date', 'amount', 'advance',
+        fields = ['id', 'party', 'party_name', 'date', 'amount',
                   'mode', 'note', 'whatsapp_status', 'created_at']
-        read_only_fields = ['advance', 'whatsapp_status']
+        read_only_fields = ['whatsapp_status']
 
 
 class PaymentSerializer(serializers.ModelSerializer):
