@@ -29,7 +29,7 @@ export default function LayerReceivables() {
       .then(r => { if (t === ticket.current) setGot({ side: at, data: r.data }); })
       .catch(e => { if (t === ticket.current) { setError(getErrorMessage(e)); setGot({ side: at, data: { rows: [], totals: {} } }); } });
   };
-  useEffect(load, [side]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [side]);    
   const data = got.side === side ? got.data : null;
 
   const toggle = (row) => {

@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { authAPI, farmAPI, getErrorMessage } from '../api/client';
 import { generatePassword, PASSWORD_HINT } from '../utils/password';
 import { useAuth } from '../context/AuthContext';
 import { Chip, Panel } from '../components/ui';
 import ConfirmModal from '../components/ConfirmModal';
+import useLoader from '../utils/useLoader';
 
 
 const ROLE_LABEL = { admin: 'Admin', supervisor: 'Supervisor', plant: 'Feed mill', staff: 'App staff' };
@@ -44,7 +45,7 @@ export default function UserManagement({ app }) {
     setRegions(regionsRes.data);
   };
 
-  useEffect(() => { load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLoader(() => load(), []);
 
   if (!isAdmin) return <div className="empty-state"><p>Admin access required.</p></div>;
 

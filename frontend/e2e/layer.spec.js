@@ -18,7 +18,7 @@ test('today: entries due, eggs and stock', async ({ page }) => {
   await expect(page.locator('.panel-foot')).toContainText('Batch-2025');   // closed flock listed apart
 });
 
-test('phone: daily entry from the bottom bar, then the next flock opens', async ({ page, request }) => {
+test('phone: daily entry from the bottom bar, then the next flock opens', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAs(page, 'admin', '/layer');
   const bar = page.getByRole('navigation', { name: 'Quick' });

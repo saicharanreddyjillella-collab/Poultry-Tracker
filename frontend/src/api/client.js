@@ -9,7 +9,7 @@ export function getErrorMessage(err) {
   if (data.detail) return data.detail;
   // DRF field errors: {field: ["message"]} or {field: "message"}
   const messages = [];
-  for (const [key, val] of Object.entries(data)) {
+  for (const val of Object.values(data)) {
     const msg = Array.isArray(val) ? val.join(', ') : String(val);
     messages.push(msg);
   }

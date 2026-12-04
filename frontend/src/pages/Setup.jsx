@@ -1,15 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { authAPI, getErrorMessage } from '../api/client';
-import { useAuth } from '../context/AuthContext';
 import brand from '../config/brand';
 
 export default function Setup() {
   const [form, setForm] = useState({ username: '', password: '', confirm_password: '', first_name: '', last_name: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
-  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();

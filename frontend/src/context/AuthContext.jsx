@@ -8,32 +8,8 @@ export function AuthProvider({ children }) {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const token = localStorage.getItem('access_token');
-    if (token) {
-      authAPI.me().then(res => {
-        setUser(res.data);
-        localStorage.setItem('user', JSON.stringify(res.data));
-        setLoading(false);
-      }).catch(() => {
-        logout();
-        setLoading(false);
-      });
-    } else {
-      setLoading(false);
-    }
-  }, []);
-
-  const login = async (username, password) => {
-    const res = await authAPI.login(username, password);
-    localStorage.setItem('access_token', res.data.access);
-    localStorage.setItem('refresh_token', res.data.refresh);
-    localStorage.setItem('user', JSON.stringify(res.data.user));
-    setUser(res.data.user);
-    return res.data.user;
-  };
+  // Only a saved sign-in needs checking with the server before the app shows.
+  const [loading, setLoading] = useState(() => !!localStorage.getItem('access_token'));
 
   const logout = () => {
     // E15: revoke the refresh token server-side (fire and forget).
@@ -43,6 +19,27 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('user');
     setUser(null);
+  };
+
+  useEffect(() => {
+    if (!localStorage.getItem('access_token')) return;
+    authAPI.me().then(res => {
+      setUser(res.data);
+      localStorage.setItem('user', JSON.stringify(res.data));
+      setLoading(false);
+    }).catch(() => {
+      logout();
+      setLoading(false);
+    });
+  }, []);   // once, on start
+
+  const login = async (username, password) => {
+    const res = await authAPI.login(username, password);
+    localStorage.setItem('access_token', res.data.access);
+    localStorage.setItem('refresh_token', res.data.refresh);
+    localStorage.setItem('user', JSON.stringify(res.data.user));
+    setUser(res.data.user);
+    return res.data.user;
   };
 
   // Replace the signed-in user's details (e.g. after changing password).
@@ -68,4 +65,6 @@ export function AuthProvider({ children }) {
   );
 }
 
+// The hook lives with its provider; fast refresh reloads this file in full, which is fine.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);

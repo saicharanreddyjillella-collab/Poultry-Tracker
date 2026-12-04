@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import { Chip, Panel } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { fmtDate } from '../utils/format';
+import useLoader from '../utils/useLoader';
 
 const TABS = [
   { key: 'purchase', label: 'Purchases', fetch: () => layerAPI.purchases() },
@@ -38,7 +39,7 @@ export default function LayerTransactions() {
       .then(r => { if (ticket === latest.current) { setRows(r.data); setLoading(false); } })
       .catch(e => { if (ticket === latest.current) { setError(getErrorMessage(e)); setLoading(false); } });
   };
-  useEffect(load, [tabKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLoader(() => load(), [tabKey]);
 
 
   const doReverse = (id) => {

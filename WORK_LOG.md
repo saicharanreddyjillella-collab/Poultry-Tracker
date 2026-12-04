@@ -1419,3 +1419,14 @@ settings admin-only; plant user = feed only.
   becomes a charge to the flock (with its offset). Tested by stepping the
   database back, writing old-style records and migrating forward.
 - Tests: layer_farm/tests/test_migrations.py (1), test_layer.py (+1).
+
+### Gap fix 3 — Frontend lint clean, and checked in CI  ✅ DONE
+- 33 lint errors → 0 (3 old dependency warnings left). Most were pages setting
+  "loading" inside an effect's body; they now load through one small hook
+  (utils/useLoader.js) that runs after the render and drops a slow, replaced
+  answer (stale tab results can't overwrite newer ones on those pages either).
+  Also: a trend badge made as a component during render (remounted every
+  time), skeleton widths from Math.random during render, sign-in check that
+  used logout before it existed, unused imports and variables, empty catches.
+- CI runs `npm run lint` before the unit tests.
+- No behaviour change: backend, vitest 63, e2e 186 green.
