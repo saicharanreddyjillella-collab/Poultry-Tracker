@@ -110,63 +110,68 @@ def trial_balance(upto=None, business=None):
 
 
 def profit_and_loss(date_from, date_to, business=None):
-    """Income − Expense over a period."""
-    def total_for(atype):
-        qs = Entry.objects.filter(
-            account__type=atype,
-            voucher__date__gte=date_from, voucher__date__lte=date_to,
-        )
-        if business:
-            qs = qs.filter(voucher__business=business)
-        agg = qs.aggregate(d=Sum('debit'), c=Sum('credit'))
-        d = agg['d'] or Decimal('0')
-        c = agg['c'] or Decimal('0')
-        # Income is credit-normal, Expense is debit-normal
-        return (c - d) if atype == 'INCOME' else (d - c)
-
-    opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
-    income = total_for('INCOME') + closing
-    expense = total_for('EXPENSE') + opening
-    return {
-        'date_from': date_from, 'date_to': date_to,
-        'income': income, 'expense': expense, 'profit': income - expense,
-        'opening_stock': opening, 'closing_stock': closing,
-    }
+    """Revenue, cost of goods sold, gross and net profit for a period (see pnl_detailed)."""
+    p = pnl_detailed(date_from, date_to, business)
+    return {k: p[k] for k in ('date_from', 'date_to', 'revenue', 'opening_stock', 'purchases', 'closing_stock',
+                              'cogs', 'gross_profit', 'operating_expenses', 'net_profit',
+                              'income', 'expense', 'profit')}
 
 
 def pnl_detailed(date_from, date_to, business=None):
-    """P&L with per-account breakdown of income and expense lines."""
-    def lines_for(atype):
-        rows = []
-        qs = Entry.objects.filter(
-            account__type=atype,
-            voucher__date__gte=date_from, voucher__date__lte=date_to,
-        )
-        if business:
-            qs = qs.filter(voucher__business=business)
-        by_acc = {}
-        for e in qs.select_related('account'):
-            amt = (e.credit - e.debit) if atype == 'INCOME' else (e.debit - e.credit)
-            key = (e.account.code, e.account.name)
-            by_acc[key] = by_acc.get(key, Decimal('0')) + amt
-        for (code, name), amt in sorted(by_acc.items(), key=lambda x: -x[1]):
-            if amt != 0:
-                rows.append({'code': code, 'name': name, 'amount': amt})
-        return rows
+    """The P&L the standard way:
 
-    income_lines = lines_for('INCOME')
-    expense_lines = lines_for('EXPENSE')
+        Revenue
+      − Cost of goods sold   (opening stock + purchases − closing stock)
+      = Gross profit
+      − Operating expenses
+      = Net profit
+
+    Stock is valued at average cost (businesses that book purchases as expenses, see
+    PERIODIC_STOCK). Charges of stock to flocks (pnl_group FLOCK) net to nothing for the business
+    and are left out here; they show in profit per flock. The older keys (income_lines,
+    expense_lines, income, expense, profit) are kept for existing screens and exports."""
+    qs = Entry.objects.filter(account__type__in=('INCOME', 'EXPENSE'),
+                              voucher__date__gte=date_from, voucher__date__lte=date_to)
+    if business:
+        qs = qs.filter(voucher__business=business)
+    by_acc = {}
+    for r in qs.values('account__code', 'account__name', 'account__type', 'account__pnl_group') \
+               .annotate(d=Sum('debit'), c=Sum('credit')):
+        d, c = r['d'] or Decimal('0'), r['c'] or Decimal('0')
+        amt = (c - d) if r['account__type'] == 'INCOME' else (d - c)
+        if amt:
+            group = 'REV' if r['account__type'] == 'INCOME' else r['account__pnl_group']
+            by_acc.setdefault(group, []).append({'code': r['account__code'], 'name': r['account__name'], 'amount': amt})
+    for rows in by_acc.values():
+        rows.sort(key=lambda x: -x['amount'])
+    revenue_lines = by_acc.get('REV', [])
+    purchase_lines = by_acc.get('COGS', [])
+    opex_lines = by_acc.get('OPEX', [])
+    flock_net = sum((x['amount'] for x in by_acc.get('FLOCK', [])), Decimal('0'))
+    if flock_net:                                   # should never happen: each charge has its offset
+        opex_lines.append({'code': 'FLOCKCHARGES', 'name': 'Flock charges not offset', 'amount': flock_net})
+
     opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
+    revenue = sum((x['amount'] for x in revenue_lines), Decimal('0'))
+    purchases = sum((x['amount'] for x in purchase_lines), Decimal('0'))
+    cogs = opening + purchases - closing
+    gross = revenue - cogs
+    opex = sum((x['amount'] for x in opex_lines), Decimal('0'))
+    net = gross - opex
+
+    income_lines = list(revenue_lines)
     if closing:
         income_lines.append({'code': 'CLOSINGSTOCK', 'name': 'Closing stock (at average cost)', 'amount': closing})
-    if opening:
-        expense_lines.insert(0, {'code': 'OPENINGSTOCK', 'name': 'Opening stock (at average cost)', 'amount': opening})
-    income = sum((r['amount'] for r in income_lines), Decimal('0'))
-    expense = sum((r['amount'] for r in expense_lines), Decimal('0'))
+    expense_lines = ([{'code': 'OPENINGSTOCK', 'name': 'Opening stock (at average cost)', 'amount': opening}] if opening else []) \
+        + purchase_lines + opex_lines
     return {
         'date_from': date_from, 'date_to': date_to,
+        'revenue_lines': revenue_lines, 'revenue': revenue,
+        'opening_stock': opening, 'purchase_lines': purchase_lines, 'purchases': purchases,
+        'closing_stock': closing, 'cogs': cogs, 'gross_profit': gross,
+        'opex_lines': opex_lines, 'operating_expenses': opex, 'net_profit': net,
         'income_lines': income_lines, 'expense_lines': expense_lines,
-        'income': income, 'expense': expense, 'profit': income - expense,
+        'income': revenue + closing, 'expense': opening + purchases + opex, 'profit': net,
     }
 
 
@@ -288,10 +293,10 @@ def balance_sheet(upto=None, business=None):
 
 
 def cost_centre_report(business, date_from=None, date_to=None):
-    """Profit per cost centre (C12). Income = credits less debits on income accounts tagged to the
-    centre; costs = debits less credits on expense accounts tagged to it, plus asset accounts tagged
-    to it (costs held as an asset, e.g. a layer flock's cost-to-date). A centre's figures include
-    its children's. Untagged income and expense show as one 'Not tagged' row."""
+    """Profit per cost centre (C12): revenue less costs tagged to it (a flock: its egg sales less
+    chicks, feed and medicine it used, and its share of expenses). A centre's figures include its
+    children's. What isn't tagged — shared costs, stock bought but not yet used, stock differences —
+    is one 'shared' row; all rows add up to the P&L's net profit."""
     from ..models import CostCentre
     qs = Entry.objects.filter(voucher__business=business, voucher__is_reversed=False,
                               voucher__reverses__isnull=True)
@@ -305,7 +310,7 @@ def cost_centre_report(business, date_from=None, date_to=None):
         d, c = r['d'] or Decimal('0'), r['c'] or Decimal('0')
         if r['account__type'] == 'INCOME':
             sums[r['cost_centre_id']][0] += c - d
-        elif r['account__type'] == 'EXPENSE' or (r['account__type'] == 'ASSET' and r['cost_centre_id']):
+        elif r['account__type'] == 'EXPENSE':
             sums[r['cost_centre_id']][1] += d - c
     centres = list(CostCentre.objects.filter(business=business))
     kids = {}
@@ -327,6 +332,13 @@ def cost_centre_report(business, date_from=None, date_to=None):
                          'source_module': c.source_module, 'source_ref': c.source_ref,
                          'income': inc, 'cost': cost, 'profit': inc - cost})
     inc, cost = sums.get(None, [Decimal('0'), Decimal('0')])
+    # Stock bought but not yet charged to a flock sits in stock, not in anyone's cost: take the
+    # period's stock change off the shared row so all rows add up to the P&L's net profit.
+    if date_from and date_to:
+        opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
+    else:
+        opening, closing = Decimal('0'), closing_stock(business, date_to)
+    cost -= closing - opening
     untagged = {'income': inc, 'cost': cost, 'profit': inc - cost}
     rows.sort(key=lambda r: (not r['active'], r['name']))
     return {'rows': rows, 'untagged': untagged}

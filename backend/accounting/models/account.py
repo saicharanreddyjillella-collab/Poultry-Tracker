@@ -29,6 +29,11 @@ class Account(models.Model):
     # Control accounts group parties (Debtors groups customers, Creditors
     # groups suppliers). Party balances roll up into these.
     is_party_control = models.BooleanField(default=False)
+    # Where an expense sits in the P&L (Revenue − Cost of goods sold = Gross profit; − Operating
+    # expenses = Net profit). FLOCK: a charge of stock used to a flock against its offset — the pair
+    # nets to nothing for the business and only shows in profit per flock (cost centres).
+    PNL_GROUP = [('COGS', 'Cost of goods sold'), ('OPEX', 'Operating expense'), ('FLOCK', 'Charged to flocks')]
+    pnl_group = models.CharField(max_length=5, choices=PNL_GROUP, default='OPEX')
     business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='common')
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
