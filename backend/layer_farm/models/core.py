@@ -76,6 +76,7 @@ class LayerFlock(models.Model):
     age_at_placement_weeks = models.PositiveSmallIntegerField(
         default=0, help_text="0 for day-old chicks reared here; e.g. 17 for point-of-lay birds bought in")
     status = models.CharField(max_length=8, choices=STATUS, default='ACTIVE')
+    closed_on = models.DateField(null=True, blank=True, help_text="Day the flock was closed out (all birds gone)")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -104,8 +105,13 @@ class LayerFlock(models.Model):
         return self.daily_entries.aggregate(c=models.Sum('culls'))['c'] or 0
 
     @property
+    def birds_sold(self):
+        """Spent hens sold to traders. A reversed sale never happened, so its birds are back."""
+        return self.bird_sales.exclude(voucher__is_reversed=True).aggregate(n=models.Sum('birds'))['n'] or 0
+
+    @property
     def live_birds(self):
-        return self.bird_count - self.total_mortality - self.total_culls
+        return self.bird_count - self.total_mortality - self.total_culls - self.birds_sold
 
     def shed_birds(self):
         """Live birds per shed: placed + moved in − moved out − deaths − culls.
@@ -119,6 +125,8 @@ class LayerFlock(models.Model):
         for row in self.daily_entries.values('shed_id').annotate(m=models.Sum('mortality'), c=models.Sum('culls')):
             if row['shed_id'] is not None:
                 out[row['shed_id']] = out.get(row['shed_id'], 0) - (row['m'] or 0) - (row['c'] or 0)
+        for row in self.bird_sales.exclude(voucher__is_reversed=True).filter(shed__isnull=False).values('shed_id').annotate(n=models.Sum('birds')):
+            out[row['shed_id']] = out.get(row['shed_id'], 0) - (row['n'] or 0)
         return out
 
     @property
@@ -384,6 +392,33 @@ class EggSale(models.Model):
         g = f" {self.grade.name}" if self.grade_id else ''
         return f"Egg sale {self.date} {self.party.name} {self.trays} trays{g}"
 
+
+class BirdSale(models.Model):
+    """Spent hens sold to a trader (a flock's end of life). A sales invoice tagged to the flock's
+    cost centre; the birds leave the flock's count until the sale is reversed."""
+    BASIS = [('PER_KG', 'Per kg'), ('PER_BIRD', 'Per bird')]
+    flock = models.ForeignKey(LayerFlock, on_delete=models.PROTECT, related_name='bird_sales')
+    shed = models.ForeignKey(Shed, on_delete=models.PROTECT, null=True, blank=True, related_name='bird_sales',
+                             help_text="Shed the birds came from (when the flock is split across sheds)")
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name='layer_bird_sales')
+    date = models.DateField()
+    birds = models.PositiveIntegerField()
+    weight_kg = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    rate_basis = models.CharField(max_length=8, choices=BASIS)
+    rate = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    note = models.CharField(max_length=200, blank=True)
+    invoice = models.OneToOneField('invoicing.Invoice', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='layer_birdsale')
+    voucher = models.OneToOneField(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='layer_birdsale')
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f"Spent hens {self.date} {self.party.name} {self.birds} birds"
 
 
 class Collection(models.Model):

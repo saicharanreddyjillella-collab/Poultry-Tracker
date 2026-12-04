@@ -39,7 +39,7 @@
 
 /* Bill print — fit A4 */
 @media print {
-  .bill-no-print { display: none !important; }
+  .bill-no-print, .no-print { display: none !important; }
   .bill-page { padding: 0; }
   .bill-a4 {
     box-shadow: none; border: none; padding: 0; max-width: 100%;

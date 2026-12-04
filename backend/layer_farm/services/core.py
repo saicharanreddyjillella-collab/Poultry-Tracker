@@ -10,6 +10,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import Sum as models_Sum
 from django.core.exceptions import ValidationError
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 from accounting.models import Account, CostCentre, Party
 from accounting.services import post_voucher, reverse_voucher, allocate, check_credit
 from inventory.models import Item
@@ -17,7 +19,7 @@ from inventory.services import record_movement, reverse_movements_for_voucher
 from invoicing.services import create_invoice, invoice_text
 from ..models import (
     BUSINESS, LayerFlock, Purchase, FeedBatch, FeedBatchInput,
-    FeedToFlock, Application, EggSale, Collection, Payment, Expense,
+    FeedToFlock, Application, EggSale, BirdSale, Collection, Payment, Expense,
 )
 # WhatsApp — reuse chicken_center's pluggable sender/messages.
 from core import whatsapp as wa
@@ -322,6 +324,104 @@ def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=N
     return sale
 
 
+def create_bird_sale(*, flock, party, date, birds, rate_basis, rate, weight_kg=None, shed=None, note='',
+                     user=None, allow_over_limit=False):
+    """Sell spent hens to a trader at the end of a flock's life. Dr trader / Cr Cull Hen Sales, tagged
+    to the flock's cost centre so the flock's profit includes it. The birds leave the flock's count
+    (and the shed's); reversing the sale's voucher puts them back, because counts ignore reversed sales."""
+    from ..serializers import by_shed
+    if isinstance(date, str):
+        date = parse_date(date)
+    birds = int(birds)
+    rate = D(rate)
+    weight = D(weight_kg) if weight_kg not in (None, '') else None
+    if flock.status != 'ACTIVE':
+        raise ValidationError(f"{flock.name} is closed.")
+    if birds <= 0:
+        raise ValidationError("Birds sold must be at least 1.")
+    if rate <= 0:
+        raise ValidationError("Rate must be positive.")
+    if rate_basis not in ('PER_KG', 'PER_BIRD'):
+        raise ValidationError("Sold by must be per kg or per bird.")
+    if rate_basis == 'PER_KG' and (weight is None or weight <= 0):
+        raise ValidationError("Enter the total weight in kg when selling per kg.")
+    if weight is not None and weight <= 0:
+        weight = None
+    if date > timezone.localdate():
+        raise ValidationError("Date cannot be in the future.")
+    if date < flock.placement_date:
+        raise ValidationError(f"Date is before the flock was placed ({flock.placement_date}).")
+
+    by_kg = rate_basis == 'PER_KG'
+    with transaction.atomic():
+        # Lock the flock so two sales at the same moment can't both take the same birds.
+        if LayerFlock.objects.select_for_update().get(id=flock.id).status != 'ACTIVE':
+            raise ValidationError(f"{flock.name} is closed.")
+        # A flock split across sheds sells from one shed at a time; otherwise it is the whole flock.
+        per_shed = flock.shed_birds() if by_shed() else {}
+        if per_shed:
+            if shed is None:
+                raise ValidationError("Pick the shed the birds are sold from — this flock is in more than one.")
+            if shed.id not in per_shed:
+                raise ValidationError(f"{flock.name} has no birds in {shed.name}.")
+            available, where = per_shed[shed.id], f" in {shed.name}"
+        else:
+            shed, available, where = None, flock.live_birds, ""
+        if birds > available:
+            raise ValidationError(f"Only {max(available, 0)} birds in {flock.name}{where}.")
+
+        amount = ((weight if by_kg else D(birds)) * rate).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        inv = create_invoice(
+            kind='SALE', business=BUSINESS, party=party, date=date, user=user, note=note,
+            source_module='layer.birdsale', allow_over_limit=allow_over_limit,
+            narration=f"Spent hens to {party.name}: {birds} birds",
+            lines=[{'description': f"Spent hens ({flock.name}{' · ' + shed.name if shed else ''}) — {birds} birds",
+                    'qty': weight if by_kg else birds, 'unit_label': 'kg' if by_kg else 'birds',
+                    'rate': rate, 'account': 'CULLSALES', 'cost_centre': flock_centre(flock)}])
+        sale = BirdSale.objects.create(
+            flock=flock, shed=shed, party=party, date=date, birds=birds, weight_kg=weight,
+            rate_basis=rate_basis, rate=rate, amount=inv.total, note=note,
+            invoice=inv, voucher=inv.voucher, created_by=user)
+    res = wa.send_whatsapp(party.phone, invoice_text(inv, wa.business_name(BUSINESS))) if party.phone \
+        else {'status': 'no_phone'}
+    inv.__class__.objects.filter(id=inv.id).update(whatsapp_status=res['status'])
+    return sale
+
+
+# ───────────────────── CLOSING A FLOCK ─────────────────────
+
+def close_flock(flock, date=None, user=None):
+    """Close a flock once no birds are left in it (sold as spent hens or recorded as deaths).
+    Closing also retires its cost centre (the post_save hook in apps.py)."""
+    date = date or timezone.localdate()
+    if flock.status != 'ACTIVE':
+        raise ValidationError(f"{flock.name} is already closed.")
+    n = flock.live_birds
+    if n != 0:
+        raise ValidationError(f"{n} birds are still in {flock.name}: record their sale (spent hens) or their deaths first.")
+    if date > timezone.localdate():
+        raise ValidationError("Closing date cannot be in the future.")
+    last_entry = flock.daily_entries.order_by('-date').values_list('date', flat=True).first()
+    last_sale = flock.bird_sales.exclude(voucher__is_reversed=True).order_by('-date').values_list('date', flat=True).first()
+    last = max((d for d in (last_entry, last_sale) if d), default=None)
+    if last and date < last:
+        raise ValidationError(f"Closing date cannot be before the last entry or sale ({last}).")
+    if date < flock.placement_date:
+        raise ValidationError(f"Closing date is before the flock was placed ({flock.placement_date}).")
+    flock.status, flock.closed_on = 'CLOSED', date
+    flock.save(update_fields=['status', 'closed_on'])
+    return flock
+
+
+def reopen_flock(flock, user=None):
+    """Undo a close (e.g. closed by mistake): the flock is active again."""
+    if flock.status != 'CLOSED':
+        raise ValidationError(f"{flock.name} is not closed.")
+    flock.status, flock.closed_on = 'ACTIVE', None
+    flock.save(update_fields=['status', 'closed_on'])
+    return flock
+
+
 def create_collection(*, party, date, amount, mode='CASH', note='', user=None, against=None):
     """Money from a trader; settles the bills picked in `against` ([{bill: voucher id, amount}])
     and then the rest oldest-first; excess held as advance; WhatsApp receipt."""
@@ -379,6 +479,10 @@ def create_payment(*, party, date, amount, mode='CASH', note='', user=None, agai
 def reverse_transaction(voucher, user=None):
     """Undo a layer transaction: its money and stock together. What it paid or owed, and the
     flock's income and costs, are read from the books, so they follow the reversal."""
+    sold = BirdSale.objects.filter(voucher=voucher).select_related('flock').first()
+    if sold and sold.flock.status == 'CLOSED':
+        # Undoing a spent-hen sale brings the birds back — a closed flock can't have live birds.
+        raise ValidationError(f"{sold.flock.name} is closed. Reopen it first, then undo the sale.")
     with transaction.atomic():
         reverse_movements_for_voucher(voucher)
         return reverse_voucher(voucher, user=user)

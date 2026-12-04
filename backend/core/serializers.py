@@ -495,7 +495,7 @@ class DocumentSerializer(serializers.ModelSerializer):
 
 AUDIT_LABELS = {
     'DailyEntry': 'Daily entry', 'LayerFlock': 'Flock', 'LayerFarm': 'Farm', 'FlockShed': 'Birds in a shed',
-    'ShedTransfer': 'Birds moved', 'FlockCost': 'Flock cost', 'FeedBatch': 'Feed batch', 'FeedToFlock': 'Feed to flock',
+    'ShedTransfer': 'Birds moved', 'BirdSale': 'Spent hen sale', 'FeedBatch': 'Feed batch', 'FeedToFlock': 'Feed to flock',
     'Application': 'Medicine / vaccine', 'EggSale': 'Egg sale', 'Collection': 'Money received', 'Payment': 'Payment',
     'Expense': 'Expense', 'Purchase': 'Purchase', 'Voucher': 'Voucher', 'Party': 'Party', 'BookLock': 'Day close',
     'Item': 'Stock item', 'StockGroup': 'Stock group', 'Account': 'Account', 'AppSetting': 'Setting',

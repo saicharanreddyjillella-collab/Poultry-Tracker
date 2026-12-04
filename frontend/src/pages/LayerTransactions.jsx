@@ -13,6 +13,7 @@ const TABS = [
   { key: 'feed-to-flock', label: 'Feed→Flock', fetch: () => layerAPI.feedToFlock() },
   { key: 'application', label: 'Applications', fetch: () => layerAPI.applications() },
   { key: 'egg-sale', label: 'Egg Sales', fetch: () => layerAPI.eggSales() },
+  { key: 'bird-sale', label: 'Bird sales', fetch: () => layerAPI.birdSales() },
   { key: 'collection', label: 'Collections', fetch: () => layerAPI.collections() },
   { key: 'payment', label: 'Payments', fetch: () => layerAPI.payments() },
   { key: 'expense', label: 'Expenses', fetch: () => layerAPI.expenses() },
@@ -44,7 +45,7 @@ export default function LayerTransactions() {
 
   const doReverse = (id) => {
     setConfirm({
-      open: true, danger: true, title: `Reverse ${tab.label.slice(0, -1)}`,
+      open: true, danger: true, title: `Reverse ${tab.label.replace(/s$/, '')}`,
       message: 'This posts an equal-and-opposite entry — money, stock and flock cost are undone, and the record is kept marked reversed. Continue?',
       onConfirm: async () => {
         setConfirm({ open: false });
@@ -55,13 +56,14 @@ export default function LayerTransactions() {
   };
 
   // How many trailing columns are numbers (right-aligned).
-  const RIGHT = { purchase: 3, 'feed-batch': 3, 'feed-to-flock': 3, application: 1, 'egg-sale': 1, collection: 2, payment: 2, expense: 2 };
+  const RIGHT = { purchase: 3, 'feed-batch': 3, 'feed-to-flock': 3, application: 1, 'egg-sale': 1, 'bird-sale': 3, collection: 2, payment: 2, expense: 2 };
   const cols = {
     purchase: ['Date', 'Vendor', 'Kind', 'Item', 'Qty', 'Rate', 'Amount'],
     'feed-batch': ['Date', 'Feed', 'Output', 'Total', 'Cost/kg'],
     'feed-to-flock': ['Date', 'Flock', 'Feed', 'Qty', '₹/kg', 'Amount'],
     application: ['Date', 'Flock', 'Kind', 'Amount'],
     'egg-sale': ['Date', 'Trader', 'Flock', 'Trays', 'Rate', 'Amount', 'Status'],
+    'bird-sale': ['Date', 'Trader', 'Flock', 'Birds', 'Kg', 'Amount'],
     collection: ['Date', 'Trader', 'Amount', 'Mode'],
     payment: ['Date', 'Vendor', 'Amount', 'Mode'],
     expense: ['Date', 'Head', 'Amount', 'Mode'],
@@ -84,6 +86,7 @@ export default function LayerTransactions() {
       case 'application': return cells([d, r.flock_name, r.kind, `₹${fmt(r.amount)}`], n);
       case 'egg-sale': return [...cells([d, r.party_name, r.flock_name, fmt(r.trays), `₹${fmt(r.rate_per_tray)}`, `₹${fmt(r.amount)}`], 3),
         <td key="st" data-label="Status"><Chip tone={PAY_TONE[r.status]}>{r.status === 'PARTLY' ? 'Part paid' : r.status === 'PAID' ? 'Paid' : 'Pending'}</Chip></td>];
+      case 'bird-sale': return cells([d, r.party_name, r.shed_name ? `${r.flock_name} · ${r.shed_name}` : r.flock_name, fmt(r.birds), r.weight_kg != null ? fmt(r.weight_kg) : '—', `₹${fmt(r.amount)}`], n);
       case 'collection': return cells([d, r.party_name, `₹${fmt(r.amount)}`, r.mode], n);
       case 'payment': return cells([d, r.party_name, `₹${fmt(r.amount)}`, r.mode], n);
       case 'expense': return cells([d, r.account_code, `₹${fmt(r.amount)}`, r.mode], n);
