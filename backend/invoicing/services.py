@@ -11,7 +11,6 @@ Sale: Dr the party (its control account) / Cr each line's income account. Bill: 
 account / Cr the party. Amount per line = qty × rate − discount.
 """
 import datetime as dt
-import os
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -20,31 +19,36 @@ from django.db import transaction
 
 from accounting.models import Account
 from accounting.services import check_credit, open_items, post_voucher, reverse_voucher
+from accounting.services import businesses
+from accounting.services.businesses import fy_of
 from inventory.services import record_movement, reverse_movements_for_voucher
 
 from .models import Invoice, InvoiceCounter, InvoiceLine
 
 CENT = Decimal('0.01')
-PREFIX = {'layer': 'SRL', 'feeds': 'SRF', 'chicken_center': 'SCC', 'common': 'GEN'}
 
 
 def D(v):
     return Decimal(str(v if v not in (None, '') else 0))
 
 
-def fy_of(day):
-    """Indian financial year April–March, as '26-27'."""
-    start = day.year if day.month >= 4 else day.year - 1
-    return f"{start % 100:02d}-{(start + 1) % 100:02d}"
-
-
 def _next_number(business, kind, day):
-    fy = fy_of(day)
+    settings = businesses.get(business)
+    fy = fy_of(day, settings.fy_start_month)
     c, _ = InvoiceCounter.objects.select_for_update().get_or_create(business=business, kind=kind, fy=fy)
     c.last += 1
     c.save(update_fields=['last'])
-    prefix = os.environ.get(f'INVOICE_PREFIX_{business.upper()}') or PREFIX.get(business, 'INV')
-    return f"{prefix}/{fy}/{c.last:04d}" if kind == 'SALE' else f"{prefix}-B/{fy}/{c.last:04d}"
+    prefix = settings.invoice_prefix if kind == 'SALE' else settings.bill_prefix
+    return f"{prefix}/{fy}/{c.last:04d}"
+
+
+def prefix_in_use(business, field, prefix):
+    """A new number prefix must not run into numbers already issued under it by another series."""
+    kind = 'SALE' if field == 'invoice_prefix' else 'BILL'
+    clash = Invoice.objects.filter(number__istartswith=f'{prefix}/').exclude(business=business.code, kind=kind)
+    if clash.exists():
+        return f"{prefix} already appears on other numbers (e.g. {clash.first().number})."
+    return None
 
 
 def _acc(a):
@@ -56,6 +60,7 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
                    source_module='', source_ref='', narration='', allow_over_limit=False, check_limit=True):
     if kind not in ('SALE', 'BILL'):
         raise ValidationError("Kind is SALE or BILL.")
+    businesses.require(business)
     if isinstance(date, str):
         try:
             date = dt.date.fromisoformat(date)

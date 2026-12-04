@@ -1,3 +1,4 @@
+import BusinessSection from '../components/BusinessSection';
 import RulesSection from '../components/RulesSection';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -33,6 +34,7 @@ export default function Settings() {
         <h1>Settings</h1>
         <Link to="/system-health" className="btn btn-secondary">System Health →</Link>
       </div>
+      <BusinessSection codes={['feeds', 'chicken_center']} />
       <RulesSection />
       <section className="settings-link-card">
         <div>

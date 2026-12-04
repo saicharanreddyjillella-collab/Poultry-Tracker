@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from accounting.models import CostCentre, Party
+from accounting.params import business_param
 from core.app_access import is_owner
 from inventory.models import Item, Unit
 
@@ -27,6 +28,7 @@ class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         p = self.request.query_params
+        business_param(self.request)                      # an unknown code answers 400
         for key, field in (('business', 'business'), ('kind', 'kind'), ('party', 'party_id')):
             if p.get(key):
                 qs = qs.filter(**{field: p[key]})

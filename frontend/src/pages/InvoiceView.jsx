@@ -4,11 +4,9 @@ import { invoicingAPI, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Chip } from '../components/ui';
 import ConfirmModal from '../components/ConfirmModal';
-import brand from '../config/brand';
 import { fmtDate, fmtNum } from '../utils/format';
 
 const STATUS = { unpaid: ['danger', 'Unpaid'], part: ['warn', 'Part paid'], paid: ['ok', 'Paid'], cancelled: [undefined, 'Cancelled'] };
-const NAMES = { layer: brand.layerName };
 const money = (n) => `₹${fmtNum(n, 2)}`;
 
 /** One invoice or bill, laid out for A4: print it, send it on WhatsApp, or (owner) cancel it. */
@@ -33,6 +31,7 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
   };
 
   if (!inv) return <div className="page">{error ? <p className="error-msg" role="alert">{error}</p> : <p className="muted">Loading…</p>}</div>;
+  const from = inv.business_info;
   const sale = inv.kind === 'SALE';
   const waLink = (s) => `https://wa.me/91${(s.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(s.text)}`;
 
@@ -59,8 +58,11 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
       <article className="bill-a4 invoice" aria-label={`${sale ? 'Invoice' : 'Bill'} ${inv.number}`}>
         <div className="bill-top">
           <div className="bill-company">
-            <h2>{NAMES[inv.business] || inv.business}</h2>
-            <p>{sale ? 'Tax invoice' : 'Supplier bill (purchase)'}</p>
+            <h2>{from.name}</h2>
+            {from.legal_name && <p>{from.legal_name}</p>}
+            {from.address && <p className="pre-line">{from.address}{from.state ? `, ${from.state}` : ''}</p>}
+            {(from.phone || from.gstin) && <p>{[from.phone && `Phone ${from.phone}`, from.gstin && `GSTIN ${from.gstin}`].filter(Boolean).join(' · ')}</p>}
+            <p>{sale ? (from.gst_registered ? 'Tax invoice' : 'Invoice') : 'Supplier bill (purchase)'}</p>
           </div>
           <div className="bill-top-right">
             <strong>{inv.number}</strong>

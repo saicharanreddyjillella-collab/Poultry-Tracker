@@ -14,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from ..models import Account, Voucher, Entry, BookLock
+from .businesses import require
 
 CENT = Decimal('0.01')
 
@@ -51,6 +52,7 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
     if not lines and not memo:
         raise ValidationError("A voucher needs at least one line.")
 
+    require(business)
     _check_not_locked(business, date)
 
     resolved = []

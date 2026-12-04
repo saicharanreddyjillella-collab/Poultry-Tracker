@@ -41,13 +41,17 @@ docker compose ps                     # all healthy?
 | `SENTRY_DSN` (+ `SENTRY_ENVIRONMENT`, …) | error monitoring; off when blank |
 | `WHATSAPP_PROVIDER` | `console` (default: messages are only logged; screens show the text and an "Open in WhatsApp" button) or `interakt` |
 | `WHATSAPP_API_KEY` | the Interakt key (needs Meta-approved templates for messages outside a 24-hour chat window) |
-| `WHATSAPP_NAME_FEEDS`, `WHATSAPP_NAME_LAYER`, `WHATSAPP_NAME_CHICKEN_CENTER` | the name messages are signed with (defaults: Sai Ram Feeds, Sai Ram Layer Farm, Sai Charan Chicken Center) |
 
 Other backend settings (all optional, with safe defaults): `DISABLE_HTTPS` (only for a deliberate
 plain-http internal deploy), `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS`, `THROTTLE_*_RATE`,
-`LOG_LEVEL`, `PERIODIC_STOCK_BUSINESSES` (default `layer`: stock counted back at average cost in the
-books), `INVOICE_PREFIX_<BUSINESS>` (default SRL / SRF / SCC). To use one on the server, add it to the
-backend's `environment:` list in `docker-compose.yml` as well.
+`LOG_LEVEL`. To use one on the server, add it to the backend's `environment:` list in
+`docker-compose.yml` as well.
+
+Each business's name, address, number prefixes, stock method and WhatsApp name are set in the app
+(Settings → Business details). The old `WHATSAPP_NAME_<BUSINESS>`, `WHATSAPP_BUSINESS_NAME`,
+`INVOICE_PREFIX_<BUSINESS>` and `PERIODIC_STOCK_BUSINESSES` variables are read once, by the migration
+that creates those settings, so keep them in place for the first deploy of this version; after that they
+do nothing and will be removed in the next release.
 
 Safe by default: `DEBUG` is off and the backend refuses to start without a `SECRET_KEY`; secure
 cookies, HTTPS redirect and HSTS are on.

@@ -1,7 +1,8 @@
 from decimal import Decimal
 from django.db import models
 from django.contrib.auth.models import User
-from .account import Account, BUSINESS_CHOICES
+from ..validators import known_business
+from .account import Account
 from .party import Party
 
 
@@ -24,7 +25,7 @@ class Voucher(models.Model):
     date = models.DateField()
     type = models.CharField(max_length=12, choices=TYPE_CHOICES)
     narration = models.CharField(max_length=300, blank=True)
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='chicken_center')
+    business = models.CharField(max_length=20, validators=[known_business], default='chicken_center')
     # Trace back to the originating domain record (e.g. chicken_center.Sale #123).
     source_module = models.CharField(max_length=40, blank=True)
     source_ref = models.CharField(max_length=40, blank=True)

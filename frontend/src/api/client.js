@@ -250,6 +250,8 @@ export const billAPI = {
 
 // ─── Accounting core ───
 export const accountingAPI = {
+  businesses: (params) => API.get('/accounting/businesses/', { params }),
+  updateBusiness: (code, data) => API.patch(`/accounting/businesses/${code}/`, data),
   accounts: (params) => API.get('/accounting/accounts/', { params }),
   parties: (params) => API.get('/accounting/parties/', { params }),
   createParty: (data) => API.post('/accounting/parties/', data),

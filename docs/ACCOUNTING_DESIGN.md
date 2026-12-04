@@ -304,8 +304,18 @@ paid for stock brought in ÷ quantity brought in, up to a date (cancelled bills 
 item and in total; physical counts post differences at average cost (a shortfall as shrinkage); reorder
 levels feed the Layer "low stock" alert.
 
-### 14.7 Still to come
-GST (C9, optional per business), bank and cash reconciliation (C13), Tally's groups, voucher types and reports, businesses and
-sites as data (C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
+### 14.7 Businesses as settings (B1) — `accounting.Business`, `services/businesses.py`
+One row per business (`feeds`, `layer`, `chicken_center`, `common`): name, legal name, address, state,
+phone, PAN, GSTIN and `gst_registered`, invoice and supplier-bill number prefixes, stock method
+(`PERIODIC` or `PERPETUAL`), first month of the financial year, WhatsApp name. Records keep a plain
+`business` code, checked against this table everywhere one is accepted; an unknown code is refused.
+The owner edits it under Settings → Business details (`/api/accounting/businesses/`); changing the stock
+method or GST registration needs confirming, two number series can't share a prefix, and the financial
+year can't change once there are entries. The migration filled the rows from the old server settings, so
+nothing changed on deploy.
+
+### 14.8 Still to come
+GST (C9, optional per business), bank and cash reconciliation (C13), Tally's groups, voucher types and reports,
+sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
 Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand). The build plan
 and the owner's decisions are in `docs/ACCOUNTING_CORE_PLAN.md`.

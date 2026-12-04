@@ -2,8 +2,9 @@
 Seed the default chart of accounts. Idempotent.
 Run after migrating: python manage.py seed_accounts
 """
+from accounting.business_defaults import CODES, defaults
 from django.core.management.base import BaseCommand
-from accounting.models import Account
+from accounting.models import Account, Business
 
 
 DEFAULT_ACCOUNTS = [
@@ -77,5 +78,8 @@ class Command(BaseCommand):
                 defaults={'name': name, 'type': atype, 'pnl_group': pnl_group(code),
                           'is_party_control': ctrl, 'business': biz})
             n += 1 if created else 0
+        # Each business's settings row (the migration makes them; this brings back any that are missing).
+        for code in CODES:
+            Business.objects.get_or_create(code=code, defaults=defaults(code))
         self.stdout.write(self.style.SUCCESS(
             f'Chart of accounts seeded ({n} new, {len(DEFAULT_ACCOUNTS)} total).'))

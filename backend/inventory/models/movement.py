@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.db import models
-from accounting.models import Voucher, BUSINESS_CHOICES
+from accounting.models import Voucher
+from accounting.validators import known_business
 from .unit import Unit
 from .item import Item
 
@@ -30,7 +31,7 @@ class StockMovement(models.Model):
     entered_unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name='movements')
     # Cost of what moved (C11): what was paid for stock in; average cost × qty for stock out.
     value = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
-    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='chicken_center')
+    business = models.CharField(max_length=20, validators=[known_business], default='chicken_center')
     voucher = models.ForeignKey(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='stock_movements')
     source_module = models.CharField(max_length=40, blank=True)
     source_ref = models.CharField(max_length=40, blank=True)
