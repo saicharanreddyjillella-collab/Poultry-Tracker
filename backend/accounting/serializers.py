@@ -27,8 +27,13 @@ class PartySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'phone', 'email', 'address', 'state',
                   'gst_number', 'pan', 'party_type',
                   'control_account', 'control_account_code',
-                  'business', 'active', 'balance',
+                  'business', 'active', 'balance', 'credit_limit', 'credit_days',
                   'opening_balance', 'opening_as_of']
+
+    def validate_credit_limit(self, v):
+        if v is not None and v < 0:
+            raise serializers.ValidationError('Credit limit cannot be negative.')
+        return v
 
     def get_balance(self, obj):
         return obj.balance()

@@ -22,6 +22,11 @@ class Party(models.Model):
     party_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='BOTH')
     control_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='parties')
     business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='chicken_center')
+    # Credit terms (C10): blank = no limit / no set days.
+    credit_limit = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
+                                       help_text="Most this party may owe us at once")
+    credit_days = models.PositiveSmallIntegerField(null=True, blank=True,
+                                                   help_text="Days to pay a bill; later than this is overdue")
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

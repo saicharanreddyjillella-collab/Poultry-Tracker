@@ -2,6 +2,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.core.exceptions import ValidationError
+from core.app_access import is_owner
 
 from accounting.models import Party
 from inventory.models import Item, Unit
@@ -152,6 +153,7 @@ def egg_sales(request):
             date=today_or(d.get('date')), trays=d['trays'],
             rate_per_tray=d['rate_per_tray'], note=d.get('note', ''), user=request.user,
             grade=_grade(d.get('grade')),
+            allow_over_limit=bool(d.get('allow_over_limit')) and is_owner(request.user),
         )
         return Response(EggSaleSerializer(s).data, status=201)
     except ValidationError as e:
@@ -171,7 +173,7 @@ def collections(request):
         c = create_collection(
             party=_party(d['party']), date=today_or(d.get('date')),
             amount=d['amount'], mode=d.get('mode', 'CASH'),
-            note=d.get('note', ''), user=request.user,
+            note=d.get('note', ''), user=request.user, against=d.get('against') or [],
         )
         return Response(CollectionSerializer(c).data, status=201)
     except ValidationError as e:
@@ -189,7 +191,7 @@ def payments(request):
         p = create_payment(
             party=_party(d['party']), date=today_or(d.get('date')),
             amount=d['amount'], mode=d.get('mode', 'CASH'),
-            note=d.get('note', ''), user=request.user,
+            note=d.get('note', ''), user=request.user, against=d.get('against') or [],
         )
         return Response(PaymentSerializer(p).data, status=201)
     except ValidationError as e:
