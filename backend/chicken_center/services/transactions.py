@@ -140,7 +140,7 @@ def create_purchase(*, party, item, date, weight_kg, rate_per_kg, note='', user=
         )
         record_movement(item=item, mtype='PURCHASE_IN', qty=weight_kg,
                         unit=item.base_unit, date=date, business=BUSINESS,
-                        voucher=v, source_module='chicken_center.purchase')
+                        voucher=v, source_module='chicken_center.purchase', value=amount)
         return Purchase.objects.create(
             party=party, item=item, date=date, weight_kg=weight_kg,
             rate_per_kg=rate, amount=amount, note=note, voucher=v, created_by=user,

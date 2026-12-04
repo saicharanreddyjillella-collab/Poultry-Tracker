@@ -114,7 +114,8 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
         if item and b.get('stock', True):
             record_movement(item=item, mtype='SALE_OUT' if kind == 'SALE' else 'PURCHASE_IN', qty=b['qty'],
                             unit=unit, date=date, business=business, voucher=v,
-                            source_module=source_module or 'invoicing', source_ref=number)
+                            source_module=source_module or 'invoicing', source_ref=number,
+                            value=b['amount'] if kind == 'BILL' else None)
     return inv
 
 

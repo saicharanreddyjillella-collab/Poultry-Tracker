@@ -1363,3 +1363,25 @@ settings admin-only; plant user = feed only.
   so switching tabs quickly could show the wrong report. Only the latest
   request fills the page now.
 - Tests: accounting/tests/test_cost_centres.py (6); e2e layer-cost-centres.spec (2).
+
+### Layer Phase 2 · C11 — Stock valuation and counts (shared core)  ✅ DONE
+- Stock movements carry their cost (value): what was paid for stock in;
+  average cost × qty for stock out (worked out when not given). Average cost =
+  everything paid for stock brought in (purchases, production) ÷ quantity, up
+  to a date; stock from a cancelled bill drops out.
+- Stock value per item (qty, average cost, value) and in total.
+- Closing stock: for businesses that book purchases as expenses (Layer; env
+  PERIODIC_STOCK_BUSINESSES), the P&L shows opening and closing stock at
+  average cost and the balance sheet shows stock on hand — the books now count
+  feed and medicine still in the store. (Accounting gets the value through a
+  hook filled by inventory; it still never imports it.)
+- Physical count: book vs counted per item; a shortfall goes out as shrinkage,
+  an excess comes in, both at average cost; each count is kept with its lines.
+- Reorder level per item (owner sets it); Today shows "Low stock" alerts.
+- History: a migration fills in the cost of Layer stock already moved (from
+  purchases, bills, feed batches, feed to flocks, medicine applied, reversals)
+  and of Chicken Center purchases.
+- Screens: Farm → Stock (value, average cost, reorder levels, count stock,
+  past counts); Reports P&L shows opening/closing stock.
+- API: /api/inventory/stock-value/, /api/inventory/counts/ (GET, POST).
+- Tests: inventory/tests/test_valuation.py (9); e2e layer-stock.spec (3).

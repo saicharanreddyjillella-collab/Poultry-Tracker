@@ -132,10 +132,10 @@ def create_feed_batch(*, date, feed_item, output_kg, inputs, overhead=0,
         for i in inputs:
             record_movement(item=i['item'], mtype='CONSUME_OUT', qty=D(i['qty_kg']),
                             unit=i['item'].base_unit, date=date, business=BUSINESS,
-                            voucher=v, source_module='layer.feedbatch')
+                            voucher=v, source_module='layer.feedbatch', value=D(i['cost']))
         record_movement(item=feed_item, mtype='PRODUCE_IN', qty=output_kg,
                         unit=feed_item.base_unit, date=date, business=BUSINESS,
-                        voucher=v, source_module='layer.feedbatch')
+                        voucher=v, source_module='layer.feedbatch', value=total_cost)
 
         batch = FeedBatch.objects.create(
             date=date, feed_item=feed_item, output_kg=output_kg,
@@ -207,7 +207,7 @@ def send_feed_to_flock(*, flock, feed_item, date, qty_kg, cost_per_kg=None,
         )
         record_movement(item=feed_item, mtype='SALE_OUT', qty=qty_kg,
                         unit=feed_item.base_unit, date=date, business=BUSINESS,
-                        voucher=v, source_module='layer.feedtoflock')
+                        voucher=v, source_module='layer.feedtoflock', value=amount)
         _charge_flock(flock, date, 'FEED', amount, note=note, voucher=v)
         return FeedToFlock.objects.create(
             flock=flock, feed_item=feed_item, date=date, qty_kg=qty_kg,
@@ -234,7 +234,7 @@ def apply_to_flock(*, flock, kind, date, amount, item=None, qty=0, note='', user
         if item and D(qty) > 0:
             record_movement(item=item, mtype='SALE_OUT', qty=D(qty),
                             unit=item.base_unit, date=date, business=BUSINESS,
-                            voucher=v, source_module='layer.application')
+                            voucher=v, source_module='layer.application', value=amount)
         _charge_flock(flock, date, kind, amount, note=note, voucher=v)
         return Application.objects.create(
             flock=flock, kind=kind, item=item, date=date, qty=D(qty),

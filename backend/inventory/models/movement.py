@@ -28,6 +28,8 @@ class StockMovement(models.Model):
     # What the user actually typed, kept for display/audit:
     entered_qty = models.DecimalField(max_digits=14, decimal_places=3, default=Decimal('0'))
     entered_unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name='movements')
+    # Cost of what moved (C11): what was paid for stock in; average cost × qty for stock out.
+    value = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     business = models.CharField(max_length=20, choices=BUSINESS_CHOICES, default='chicken_center')
     voucher = models.ForeignKey(Voucher, on_delete=models.SET_NULL, null=True, blank=True, related_name='stock_movements')
     source_module = models.CharField(max_length=40, blank=True)

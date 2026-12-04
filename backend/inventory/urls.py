@@ -11,4 +11,6 @@ router.register('movements', views.StockMovementViewSet)
 urlpatterns = [
     path('', include(router.urls)),
     path('stock-on-hand/', views.stock_on_hand_view),
+    path('stock-value/', views.stock_value_view),
+    path('counts/', views.stock_counts),
 ]

@@ -44,6 +44,7 @@ import LayerMasters from './pages/LayerMasters';
 import LayerReports from './pages/LayerReports';
 import LayerReceivables from './pages/LayerReceivables';
 import LayerInvoices from './pages/LayerInvoices';
+import LayerStock from './pages/LayerStock';
 import InvoiceView from './pages/InvoiceView';
 import LayerDayClose from './pages/LayerDayClose';
 import ChickenNewEntry from './pages/ChickenNewEntry';
@@ -182,6 +183,7 @@ function LayerShell({ children }) {
       { to: '/layer/flocks', label: 'Flocks', icon: 'egg' },
       { to: '/layer/new', label: 'Sales & purchases', icon: 'plus' },
       { to: '/layer/feed', label: 'Feed Mill', icon: 'feed' },
+      { to: '/layer/stock', label: 'Stock', icon: 'feed' },
     ] },
     { label: 'Accounts', links: [
       { to: '/layer/transactions', label: 'Transactions', icon: 'entry' },
@@ -289,6 +291,7 @@ function AppRoutes() {
           <Route path="/layer/reports" element={<LayerRoute><LayerReports /></LayerRoute>} />
           <Route path="/layer/receivables" element={<LayerRoute><LayerReceivables /></LayerRoute>} />
           <Route path="/layer/invoices" element={<LayerRoute><LayerInvoices /></LayerRoute>} />
+          <Route path="/layer/stock" element={<LayerRoute><LayerStock /></LayerRoute>} />
           <Route path="/layer/invoices/:id" element={<LayerRoute><InvoiceView /></LayerRoute>} />
           <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
         </Routes>

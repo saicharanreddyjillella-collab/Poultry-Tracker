@@ -429,3 +429,5 @@ a.alert-farm:hover { color: var(--primary); }
 .inv-lines td { vertical-align: middle; }
 .invoice .inv-print { margin: 0.5rem 0; }
 @media print { .invoice .inv-print th, .invoice .inv-print td { padding: 0.2rem 0.3rem; font-size: 8.5pt; } }
+.count-input { width: 90px; display: inline-block; }
+.reorder-edit { display: inline-flex; gap: 0.35rem; align-items: center; justify-content: flex-end; }

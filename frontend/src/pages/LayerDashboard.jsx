@@ -51,9 +51,9 @@ export default function LayerDashboard() {
           <ul className="alert-list" aria-label="Alerts">
             {data.alerts.map((a, i) => (
               <li key={i} className={`alert-item alert-${a.level}`}>
-                <Chip tone={a.level}>{{ laying: 'Laying drop', deaths: 'Deaths', feed: 'Feed intake' }[a.kind]}</Chip>
+                <Chip tone={a.level}>{{ laying: 'Laying drop', deaths: 'Deaths', feed: 'Feed intake', stock: 'Low stock' }[a.kind]}</Chip>
                 <span className="alert-text">{a.message}</span>
-                <Link to={`/layer/flocks/${a.flock_id}`} className="panel-link">Open →</Link>
+                <Link to={a.flock_id ? `/layer/flocks/${a.flock_id}` : '/layer/stock'} className="panel-link">Open →</Link>
               </li>
             ))}
           </ul>
