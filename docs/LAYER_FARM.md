@@ -1,0 +1,95 @@
+# Layer Farm — what the app does
+
+Sai Ram Layer Farm's app: flocks of laying hens, the eggs they lay, what they eat, what's sold, and
+what it all earns. It runs on the shared books (see [ARCHITECTURE.md](ARCHITECTURE.md)), so every
+sale, purchase and payment is in one set of accounts with the other businesses.
+
+## Who can do what
+
+| | Owner (admin) | Manager |
+|---|---|---|
+| Daily entries, sales, purchases, collections, payments, expenses, stock counts | ✓ | ✓ |
+| See money (rates, costs, cash, profit) | ✓ | ✓ |
+| Correct an entry inside the edit window (default 3 days) | ✓ | ✓ |
+| Correct an older entry | ✓ | asks — needs a reason and the owner's approval |
+| Settings (switches, alert margins, edit window), sheds, egg grades, cost centres | ✓ | — (reads lists) |
+| Credit limits and days; allow a sale over the limit | ✓ | — |
+| Reverse a transaction, cancel an invoice, close / reopen a flock, day close, activity log | ✓ | — |
+
+## Admin switches (Settings) — all off by default
+
+| Switch | Off | On |
+|---|---|---|
+| Track flocks by shed | a flock is entered and reported as one | flocks can be split across sheds; one daily entry per shed; birds can be moved between sheds |
+| Grade eggs | the daily entry takes just the number of eggs | from the day it's switched on, good eggs are entered by grade; stock and sales go by grade; earlier days stay plain counts |
+
+Also in Settings: edit window (days), alert margins (laying drop in points, deaths % of birds a day,
+feed intake drop %; 0 turns one off), egg grades, sheds, other cost centres (a tractor, a shed…).
+
+## Screens
+
+**Farm**
+- **Today** — entries due today, eggs and laying % today, the last 14 days, egg stock (by grade when
+  grading is on), changes waiting for approval, and *Needs a look*: laying drop against the flock's own
+  last 7 days (urgent when two days running), deaths over the margin, feed intake drop, low stock.
+- **Daily entry** — made for a phone: every active flock (or shed), due first; eggs, broken, feed,
+  deaths, culls, optional egg weight; the next flock opens after saving.
+- **Flocks** — place a flock (birds, date, age when placed — 0 for chicks reared here, e.g. 17 for
+  point-of-lay birds; sheds when that switch is on). A flock's page shows production (daily or by week
+  of age: laying %, eggs per hen housed, feed per bird / egg / dozen, egg weight, losses, with a
+  chart), corrections, birds per shed, spent-hen sales, closing, and the flock report.
+- **Sales & purchases** — egg sale (makes an invoice; checked against egg stock and the trader's
+  credit limit), purchases (make a supplier bill; stock comes in), feed to a flock, medicine / vaccine
+  applied, collections and payments (set against picked bills, the rest to the oldest), expenses
+  (charged to one flock or split across flocks by birds).
+- **Feed Mill** — make feed from raw materials; its cost per kg comes from what went in.
+- **Stock** — feed, raw materials and medicine on hand at average cost, reorder levels, physical counts
+  (differences valued at average cost), past counts.
+
+**Accounts**
+- **Transactions** — everything posted, by kind; owner reverses a mistake (the record stays, marked
+  reversed); egg sales, purchases and spent-hen sales link to their invoice.
+- **Invoices & bills** — numbered sales invoices (SRL/26-27/0001) and supplier bills (SRL-B/…), paid
+  status; a form for other sales and bills with lines (spent hens, manure, transport…); each invoice
+  prints on A4 and can be sent on WhatsApp.
+- **Who owes what** — traders and suppliers by age (0–30, 31–60, 60+ days), advance, overdue against
+  credit days, over-limit; each party's open bills; statement and payment reminder on WhatsApp.
+- **Masters** — parties, items, accounts. **Reports** — P&L, profit by flock, balance sheet, cash book,
+  trial balance.
+- Owner: **Day Close** (lock the books up to a date), **Activity** (who changed what), **Settings**.
+
+## How profit is worked out
+
+The P&L is the standard business formula:
+
+```
+  Revenue                       egg sales, spent hens, manure…
+− Cost of goods sold            opening stock + purchases − closing stock (stock at average cost)
+= Gross profit
+− Operating expenses            labour, power, transport…
+= Net profit
+```
+
+A **flock's profit** uses the same formula from its cost centre: its sales minus its chicks, the feed
+and medicine it used, and its share of expenses. In Reports → *By flock*, the flocks plus a *Shared*
+row (costs not charged to a flock, stock differences) add up to the P&L's net profit.
+
+Behind it (for the books): purchases are booked as expenses and stock on hand is counted back at
+average cost; feed and medicine a flock uses are charged to that flock against an offset line, so the
+business total doesn't change; feed batches only move stock.
+
+## A flock's life
+
+1. **Place** it (Flocks → + Flock): birds, date, age when placed, sheds if used.
+2. **Every day**: the daily entry (phone). Feed and medicine go to it from Sales & purchases.
+3. **Sell eggs** (Sales & purchases → Egg Sale) — an invoice each time; collect money against it.
+4. **Watch** Today's alerts and the flock's weekly production.
+5. **End of lay**: sell the spent hens (flock page → Sell spent hens, by kg or per bird).
+6. **Close** it once no birds are left (owner). The flock report is its final result: eggs per hen
+   housed, livability, feed per dozen, revenue, costs, profit per egg and per bird housed.
+
+## Not built yet
+
+Feed phases (L12), vaccination schedule and treatments, body weight, shed environment, the owner's
+daily WhatsApp summary, GST, bank reconciliation. Daily NECC egg rate (L9) is parked — if ever built,
+it will be an admin switch, off by default.

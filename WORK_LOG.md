@@ -1462,3 +1462,18 @@ settings admin-only; plant user = feed only.
   test-db.sh (Postgres 16 on 5433 via Docker or Homebrew), test-backend.sh / test-frontend.sh /
   test-e2e.sh / check-all.sh (what CI runs), carry-to-layer.sh (cherry-pick to release/layer,
   dropping files release doesn't have, listing real conflicts).
+
+### Docs reorganised; two deployment gaps fixed
+- README rewritten as a front page (businesses, branches, layout, getting started, docs index).
+  New: docs/ARCHITECTURE.md (apps and shared core, dependency direction, access control, API map,
+  frontend), docs/LAYER_FARM.md (what the Layer app does, roles, switches, profit, a flock's life),
+  docs/DEVELOPMENT.md (set-up, tests, branches and carrying to release/layer, migrations,
+  conventions, branding), docs/DEPLOYMENT.md (server, updating, settings, backups, local
+  production build). ACCOUNTING_DESIGN.md gains §14 "the core as built". frontend/README no longer
+  the Vite template. CLAUDE.md points at the docs.
+- Bug: the server's docker-compose passed no WhatsApp settings to the backend, so an Interakt key in
+  .env would never be used. Now passed (provider, key, names per business); blank values fall back
+  to the defaults (also for invoice prefixes).
+- Bug: nothing loaded the chart of accounts or units on a server — a fresh Layer deploy would fail on
+  its first sale. The backend now runs seed_accounts and seed_units (both only add what's missing)
+  after migrations on every start.

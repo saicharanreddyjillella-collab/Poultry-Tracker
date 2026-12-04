@@ -43,7 +43,7 @@ def _next_number(business, kind, day):
     c, _ = InvoiceCounter.objects.select_for_update().get_or_create(business=business, kind=kind, fy=fy)
     c.last += 1
     c.save(update_fields=['last'])
-    prefix = os.environ.get(f'INVOICE_PREFIX_{business.upper()}', PREFIX.get(business, 'INV'))
+    prefix = os.environ.get(f'INVOICE_PREFIX_{business.upper()}') or PREFIX.get(business, 'INV')
     return f"{prefix}/{fy}/{c.last:04d}" if kind == 'SALE' else f"{prefix}-B/{fy}/{c.last:04d}"
 
 

@@ -19,8 +19,11 @@ Shared core every app builds on (reuse, don't re-invent in an app):
 - `core` also holds the shared pieces: per-app roles (`app_access.py`, `AppRole`), settings
   (`app_settings.py`), one audit trail (`audit.py`), edit window + approvals (`edit_window.py`), WhatsApp.
 
-Design docs: `docs/ACCOUNTING_DESIGN.md`; the Layer scope doc lives in claude.ai ("Layer Farm &
-Accounting Core — Feature Scope"). Every finished piece of work gets an entry in `WORK_LOG.md`.
+Docs: `docs/ARCHITECTURE.md` (apps, core, access, API map), `docs/ACCOUNTING_DESIGN.md` (the books;
+§14 is the current state), `docs/LAYER_FARM.md` (what the Layer app does), `docs/DEVELOPMENT.md`,
+`docs/DEPLOYMENT.md`, `docs/BACKUPS.md`. The Layer scope doc lives in claude.ai ("Layer Farm &
+Accounting Core — Feature Scope"). Every finished piece of work gets an entry in `WORK_LOG.md`, and
+the docs are updated when behaviour changes.
 
 ## Branches
 

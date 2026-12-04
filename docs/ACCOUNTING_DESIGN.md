@@ -1,6 +1,7 @@
-# Design Doc — Shared Accounting Core + Chicken Center
+# Design Doc — Shared Accounting Core
 
-**Status:** Draft for approval
+**Status:** Built. Sections 1–13 are the original design (Chicken Center was the first module);
+section 14 describes what the core does now, including the pieces added for the Layer Farm.
 **Author:** Sai Charan Reddy
 **Scope:** A reusable double-entry accounting engine, and Sai Charan Chicken Center as its first module. Sai Ram Feeds and the Layer Farm will bridge into the same core later.
 
@@ -247,3 +248,63 @@ Audit trail surfaced, day-close lock, WhatsApp API upgrade, GST fields, bridge F
 3. **Invoices/GST** now or later?
 4. Editing: **strict day-close lock**, or **edit-with-audit-log**?
 5. Rough scale: shops count, sales/day (decides manual click-to-send vs API urgency)?
+
+
+---
+
+## 14. The core as built (December 2026)
+
+### 14.1 Profit — the standard formula
+`accounting/services/ledger.py → pnl_detailed`:
+
+```
+  Revenue                      income accounts
+− Cost of goods sold           opening stock + purchases (accounts with pnl_group COGS) − closing stock
+= Gross profit
+− Operating expenses           expense accounts with pnl_group OPEX
+= Net profit
+```
+
+Each account has a `pnl_group`: `COGS` (purchases of goods, feed inputs, medicine, vaccine, premix,
+chicks), `OPEX` (everything else), or `FLOCK` (charges of stock to a flock and their offset — they net
+to nothing for the business and are left out of the business P&L). The older keys (`income_lines`,
+`expense_lines`, `profit`) are still returned for the Chicken Center screens and exports.
+
+### 14.2 Stock in the books
+Businesses in `PERIODIC_STOCK_BUSINESSES` (default: `layer`) book purchases as expenses and count stock
+back at average cost: the P&L shows opening and closing stock, the balance sheet shows stock on hand.
+The value comes from inventory through `ledger.STOCK_VALUER` (accounting never imports inventory).
+In the Layer app a feed batch moves only stock (a memo voucher), and stock a flock uses is charged to it
+(`FEEDUSED` / `MEDUSED`, tagged to the flock's cost centre) against `STOCKUSED` — so no stock account
+goes negative and the flock's cost is complete.
+
+### 14.3 Receivables and payables (C10) — `services/receivables.py`
+A party's bills are the vouchers that put money on their account; payments take it off. A payment set
+against picked bills (`BillAllocation`) counts there first; the rest pays the oldest bills. Worked out
+on read, so a reversal needs no clean-up. Ageing (0–30, 31–60, 60+ days), overdue by the party's credit
+days, credit limit (`check_credit`; only the owner can allow a sale over it), WhatsApp statements.
+Apps keep no copy of paid status — they read it from here.
+
+### 14.4 Invoices and bills (C8) — `invoicing/`
+`create_invoice(kind='SALE'|'BILL', business, party, date, lines)` — lines with item or description,
+qty, unit, rate, discount, account and cost centre — posts the voucher and the stock movements together,
+checks the credit limit, and numbers it per business, kind and financial year (`SRL/26-27/0001`,
+bills `SRL-B/…`). `cancel_invoice` reverses money and stock (an app can register a hook in
+`CANCEL_HOOKS` to undo its own records too).
+
+### 14.5 Cost centres (C12)
+`CostCentre` (flock, shed, batch, vehicle, other; parent for roll-up; linked to an app record by
+`source_module`/`source_ref`). Any voucher line can carry one. `cost_centre_report` gives income, costs
+and profit per centre; a shared row takes untagged items and the period's stock change so all rows add
+up to net profit. A Layer flock is a cost centre; its income and costs are read from it.
+
+### 14.6 Stock valuation and counts (C11) — `inventory/services/valuation.py`
+Each movement carries its value (what was paid in; average cost × qty out). Average cost = everything
+paid for stock brought in ÷ quantity brought in, up to a date (cancelled bills drop out). Stock value per
+item and in total; physical counts post differences at average cost (a shortfall as shrinkage); reorder
+levels feed the Layer "low stock" alert.
+
+### 14.7 Still to come
+GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), businesses and
+sites as data (C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
+Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand).
