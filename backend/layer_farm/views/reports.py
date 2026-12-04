@@ -4,6 +4,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from ..models import LayerFlock, FlockCost
+from ..production import daily_rows
+from ..alerts import dashboard_alerts
 
 
 @api_view(['GET'])
@@ -127,6 +129,7 @@ def dashboard(request):
     return Response({
         'flocks': rows,
         'egg_grading': grading, 'egg_stock_by_grade': stock_by_grade,
+        'alerts': dashboard_alerts(flocks, today, split_on),
         'total_cost': tot_cost, 'total_revenue': tot_rev,
         'net_position': tot_rev - tot_cost, 'active_birds': tot_birds,
         'today': str(today), 'eggs_today': eggs_today,
@@ -143,48 +146,11 @@ def flock_production(request, flock_id):
     """Production of a flock (or one of its sheds with ?shed=): a row per day, a row per week of
     age, and period totals. Laying % is eggs per live bird-day; hen-housed eggs are eggs per bird
     placed; feed per dozen is kg per 12 eggs; egg weight is the average of the days weighed."""
-    from django.db.models import Avg, Sum
     f = LayerFlock.objects.get(id=flock_id)
     shed = request.query_params.get('shed')
-    qs = f.daily_entries.all()
-    if shed:
-        qs = qs.filter(shed_id=shed)
-    # One row per day: a flock split across sheds adds its sheds' entries together.
-    days = qs.values('date').annotate(eggs=Sum('eggs'), broken=Sum('broken'), feed_kg=Sum('feed_kg'),
-                                      mortality=Sum('mortality'), culls=Sum('culls'),
-                                      egg_weight_g=Avg('egg_weight_g')).order_by('date')
-    if shed:
-        start = next((p.birds for p in f.placements.all() if str(p.shed_id) == shed), 0)
-        moves = sorted(((t.date, t.birds if str(t.to_shed_id) == shed else -t.birds)
-                        for t in f.shed_transfers.all() if shed in (str(t.to_shed_id), str(t.from_shed_id))))
-    else:
-        start, moves = f.bird_count, []
-    housed = start + sum(n for _, n in moves if n > 0)          # birds that came into this flock/shed
-
-    rows = []
-    cum_eggs = 0
-    cum_feed = Decimal('0')
-    cum_lost = 0
-    for e in days:
-        live_start = start + sum(n for d, n in moves if d <= e['date']) - cum_lost
-        cum_lost += (e['mortality'] or 0) + (e['culls'] or 0)
-        live_today = live_start - (e['mortality'] or 0) - (e['culls'] or 0)
-        eggs = e['eggs'] or 0
-        feed = e['feed_kg'] or Decimal('0')
-        cum_eggs += eggs
-        cum_feed += feed
-        w = e['egg_weight_g']
-        rows.append({
-            'date': str(e['date']), 'day': f.age_on(e['date']), 'week': f.age_on(e['date']) // 7,
-            'eggs': eggs, 'broken': e['broken'] or 0, 'feed_kg': float(feed),
-            'mortality': e['mortality'] or 0, 'culls': e['culls'] or 0,
-            'live_birds': live_today, '_live_start': live_start,
-            'laying_pct': round(eggs / live_today * 100, 1) if live_today > 0 else 0,
-            'feed_per_egg_g': round(float(feed) * 1000 / eggs, 1) if eggs > 0 else None,
-            'egg_weight_g': round(float(w), 1) if w is not None else None,
-            'cumulative_eggs': cum_eggs,
-            'hen_housed_eggs': round(cum_eggs / housed, 1) if housed else None,
-        })
+    rows, housed = daily_rows(f, shed)
+    cum_feed = round(sum(r['feed_kg'] for r in rows), 2)
+    cum_eggs = rows[-1]['cumulative_eggs'] if rows else 0
 
     weeks = []
     for r in rows:
@@ -217,6 +183,7 @@ def flock_production(request, flock_id):
         w['mortality_pct'] = round((w['mortality'] + w['culls']) / ls * 100, 2) if ls else None
     for r in rows:
         r.pop('_live_start')
+        r.pop('_date')
 
     total_feed = float(cum_feed)
     weighed = [r['egg_weight_g'] for r in rows if r['egg_weight_g'] is not None]
