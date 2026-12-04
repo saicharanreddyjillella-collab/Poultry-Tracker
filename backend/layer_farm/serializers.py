@@ -12,10 +12,14 @@ class LayerFarmSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'code', 'location', 'active']
 
 
-def grading_on():
-    """Admin setting: split good eggs by grade."""
+def grading_on(day=None):
+    """Admin setting: split good eggs by grade — from the day it was switched on. Entries for
+    days before that stay plain egg counts."""
     from core import app_settings
-    return bool(app_settings.get('layer_egg_grading'))
+    if not app_settings.get('layer_egg_grading'):
+        return False
+    since = app_settings.changed_on('layer_egg_grading')
+    return day is None or since is None or day >= since
 
 
 class EggGradeSerializer(serializers.ModelSerializer):
@@ -217,7 +221,8 @@ class DailyEntrySerializer(serializers.ModelSerializer):
         when left out). Grading on and no grades on a new entry with eggs: ask for the split."""
         grades = attrs.get('grades')
         if grades is None:
-            if grading_on() and not self.instance and (attrs.get('eggs') or 0) > 0:
+            day = attrs.get('date', getattr(self.instance, 'date', None))
+            if grading_on(day) and not self.instance and (attrs.get('eggs') or 0) > 0:
                 raise serializers.ValidationError({'grades': 'Grading is on: split the good eggs by grade.'})
             return
         known = {str(g.id): g for g in EggGrade.objects.filter(active=True)}

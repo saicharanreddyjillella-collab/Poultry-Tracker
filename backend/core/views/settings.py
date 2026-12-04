@@ -90,5 +90,10 @@ def rule_settings(request):
                 row.save()
     values = app_settings.all_values()
     app = request.query_params.get('app', 'feeds')      # each app's Settings page asks for its own
-    return Response([{**{k: v for k, v in spec.items()}, 'key': key, 'value': values[key]}
-                     for key, spec in app_settings.SETTINGS.items() if app_settings.app_of(key) == app])
+    rows = [{**{k: v for k, v in spec.items()}, 'key': key, 'value': values[key]}
+            for key, spec in app_settings.SETTINGS.items() if app_settings.app_of(key) == app]
+    for r in rows:
+        if r.get('dated') and r['value']:
+            since = app_settings.changed_on(r['key'])
+            r['since'] = str(since) if since else None
+    return Response(rows)

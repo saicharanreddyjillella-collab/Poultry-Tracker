@@ -31,7 +31,7 @@ test('the dashboard opens on my regions; All farms shows the rest', async ({ pag
 
 test('reports open on my regions, with All farms one click away', async ({ page }) => {
   await loginAs(page, 'sup_a', '/reports');
-  await page.getByRole('button', { name: 'Region' }).click();
+  await page.getByRole('button', { name: 'Region', exact: true }).click();
   await expect(page.locator('main')).toContainText('Zone-A');
   await expect(page.locator('main')).not.toContainText('Zone-B');
   await page.getByRole('group', { name: 'Show farms' }).getByRole('button', { name: 'All farms' }).click();

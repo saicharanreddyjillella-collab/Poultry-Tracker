@@ -1,3 +1,4 @@
+import { fmtDate } from '../utils/format';
 import { useEffect, useState } from 'react';
 import { rulesAPI, getErrorMessage } from '../api/client';
 
@@ -52,6 +53,7 @@ export default function RulesSection({ app, onSaved }) {
                     {r.name}
                   </label>
                   <p className="form-hint">{r.description}</p>
+                  {r.since && values[r.key] && <p className="form-hint"><strong>On since {fmtDate(r.since)}.</strong></p>}
                 </div>
               ) : (
                 <div className="form-group rule-row" key={r.key}>

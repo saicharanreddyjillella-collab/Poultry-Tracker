@@ -1,7 +1,7 @@
 // Egg grading (Layer setting): the owner keeps the grades and switches grading on; the daily entry
 // then splits good eggs by grade, stock is shown per grade, and a sale is checked against its grade.
 import { test, expect } from '@playwright/test';
-import { reseed, loginAs, field, api, istToday } from './helpers';
+import { reseed, loginAs, field, api, istToday, daysAgo } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(() => reseed());
@@ -20,6 +20,8 @@ test('owner adds a grade and switches grading on', async ({ page, request }) => 
   await rules.getByLabel('Grade eggs').check();
   await rules.getByRole('button', { name: 'Save rules' }).click();
   await expect(rules.getByRole('status')).toHaveText('Saved.');
+  await page.reload();
+  await expect(page.getByRole('form', { name: 'Rules' })).toContainText('On since');
   // the manager can read the grades but not change them
   expect((await api(request, 'meena', 'GET', '/layer/egg-grades/')).status).toBe(200);
   expect((await api(request, 'meena', 'POST', '/layer/egg-grades/', { name: 'Tiny' })).status).toBe(403);
@@ -81,4 +83,18 @@ test('a graded entry is corrected by grade', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Saved');
   const prod = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Production' }) });
   await expect(prod.locator('tbody tr').first()).toContainText('760');
+});
+
+test('a late entry for a day before grading was switched on is a plain egg count', async ({ page }) => {
+  await loginAs(page, 'admin', '/layer/flocks');
+  await page.getByRole('link', { name: 'Batch-B' }).click();
+  await page.getByRole('button', { name: '+ Daily Entry' }).click();
+  const form = page.locator('.panel form').first();
+  await expect(form.getByText('Good eggs by grade')).toBeVisible();          // today: by grade
+  await field(form, 'Date *').fill(daysAgo(1));
+  await expect(form.getByText('Good eggs by grade')).toHaveCount(0);         // yesterday: before grading
+  await field(form, 'Eggs laid').fill('400');
+  await field(form, 'Feed (kg)').fill('55');
+  await form.getByRole('button', { name: /Save/ }).click();
+  await expect(page.locator('.tile').filter({ hasText: 'Total eggs' })).toContainText('400');
 });

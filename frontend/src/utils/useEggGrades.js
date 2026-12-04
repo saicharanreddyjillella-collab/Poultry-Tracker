@@ -2,19 +2,21 @@ import { useEffect, useState } from 'react';
 import { layerAPI, rulesAPI } from '../api/client';
 
 /** Egg grades in use when the admin has 'Grade eggs' on: [] when it is off, null while loading.
- *  `all` keeps retired grades too, for showing old entries. */
+ *  `all` keeps retired grades too, for showing old entries. `since` is the day grading was switched
+ *  on; `gradedOn(date)` says whether an entry for that day is made by grade. */
 export default function useEggGrades() {
-  const [state, setState] = useState({ grades: null, all: [] });
+  const [state, setState] = useState({ grades: null, all: [], since: null });
   useEffect(() => {
     rulesAPI.list('layer').then(async r => {
-      const on = r.data.find(x => x.key === 'layer_egg_grading')?.value;
-      if (!on) { setState({ grades: [], all: [] }); return; }
+      const row = r.data.find(x => x.key === 'layer_egg_grading');
+      if (!row?.value) { setState({ grades: [], all: [], since: null }); return; }
       const g = await layerAPI.eggGrades();
       const all = [...g.data].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
-      setState({ grades: all.filter(x => x.active), all });
-    }).catch(() => setState({ grades: [], all: [] }));
+      setState({ grades: all.filter(x => x.active), all, since: row.since || null });
+    }).catch(() => setState({ grades: [], all: [], since: null }));
   }, []);
-  return state;
+  const gradedOn = (date) => (state.grades?.length > 0) && (!state.since || !date || date >= state.since);
+  return { ...state, gradedOn };
 }
 
 /** Good eggs across the grade inputs. */
