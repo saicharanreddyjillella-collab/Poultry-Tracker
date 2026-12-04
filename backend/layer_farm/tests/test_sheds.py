@@ -52,7 +52,8 @@ def entry(api, flock_id, shed=None, **kw):
 
 def test_sheds_are_off_by_default_and_flocks_work_as_one(auth_admin, farm):
     r = auth_admin.get('/api/settings/rules/?app=layer').data
-    assert [x['key'] for x in r] == ['layer_track_by_shed'] and r[0]['value'] is False
+    vals = {x['key']: x['value'] for x in r}
+    assert vals['layer_track_by_shed'] is False and 'edit_window_days' not in vals
     flock = place(auth_admin, farm).data
     assert flock['sheds'] == []
     assert entry(auth_admin, flock['id'], eggs=8500, mortality=3).status_code == 201
@@ -71,7 +72,7 @@ def test_only_admin_turns_shed_tracking_on(auth_admin, auth_supervisor):
     assert auth_supervisor.put('/api/settings/rules/', {'layer_track_by_shed': True}, format='json').status_code == 403
     assert auth_admin.put('/api/settings/rules/', {'layer_track_by_shed': 'maybe'}, format='json').status_code == 400
     r = auth_admin.put('/api/settings/rules/?app=layer', {'layer_track_by_shed': True}, format='json')
-    assert r.status_code == 200 and r.data[0]['value'] is True
+    assert r.status_code == 200 and {x['key']: x['value'] for x in r.data}['layer_track_by_shed'] is True
 
 
 def test_placement_must_add_up_and_stay_on_the_farm(auth_admin, farm, sheds, split_on):

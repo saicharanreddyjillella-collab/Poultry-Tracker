@@ -24,32 +24,46 @@ export default function RulesSection({ app, onSaved }) {
       setMsg('Saved.');
     } catch (err) {
       const d = err.response?.data;
-      setError(d && typeof d === 'object' ? Object.values(d).join(' ') : getErrorMessage(err));
+      const name = (k) => rules.find(r => r.key === k)?.name || k;
+      setError(d && typeof d === 'object' ? Object.entries(d).map(([k, v]) => `${name(k)}: ${v}`).join(' ') : getErrorMessage(err));
     }
   };
 
   if (!rules.length && !error) return null;
+  // Settings sharing a group sit under one heading, in the order they are declared.
+  const groups = rules.reduce((acc, r) => {
+    const g = r.group || '';
+    const hit = acc.find(([name]) => name === g);
+    if (hit) hit[1].push(r); else acc.push([g, [r]]);
+    return acc;
+  }, []);
   return (
     <form className="settings-link-card rules-card" onSubmit={save} aria-label="Rules">
       <div style={{ flex: 1 }}>
         <h2>Rules</h2>
-        {rules.map(r => (
-          r.type === 'bool' ? (
-            <div className="form-group rule-row" key={r.key}>
-              <label className="check-inline rule-switch">
-                <input type="checkbox" checked={!!values[r.key]} onChange={e => setValues({ ...values, [r.key]: e.target.checked })} />
-                {r.name}
-              </label>
-              <p className="form-hint">{r.description}</p>
-            </div>
-          ) : (
-            <div className="form-group rule-row" key={r.key}>
-              <label htmlFor={`rule-${r.key}`}>{r.name}</label>
-              <input id={`rule-${r.key}`} type="number" min={r.min} max={r.max} step="1" value={values[r.key] ?? ''}
-                     onChange={e => setValues({ ...values, [r.key]: e.target.value })} />
-              <p className="form-hint">{r.description}</p>
-            </div>
-          )
+        {groups.map(([group, items]) => (
+          <div key={group || 'rules'} className="rule-group">
+            {group && groups.length > 1 && <h3 className="rule-group-title">{group}</h3>}
+            {items.map(r => (
+              r.type === 'bool' ? (
+                <div className="form-group rule-row" key={r.key}>
+                  <label className="check-inline rule-switch">
+                    <input type="checkbox" checked={!!values[r.key]} onChange={e => setValues({ ...values, [r.key]: e.target.checked })} />
+                    {r.name}
+                  </label>
+                  <p className="form-hint">{r.description}</p>
+                </div>
+              ) : (
+                <div className="form-group rule-row" key={r.key}>
+                  <label htmlFor={`rule-${r.key}`}>{r.name}</label>
+                  <input id={`rule-${r.key}`} type="number" min={r.min} max={r.max} step={r.type === 'decimal' ? 'any' : '1'}
+                         inputMode={r.type === 'decimal' ? 'decimal' : 'numeric'} value={values[r.key] ?? ''}
+                         onChange={e => setValues({ ...values, [r.key]: e.target.value })} />
+                  <p className="form-hint">{r.description}</p>
+                </div>
+              )
+            ))}
+          </div>
         ))}
         {error && <p className="error-msg" role="alert">{error}</p>}
         {msg && <p className="tone-ok" role="status">{msg}</p>}
