@@ -3,6 +3,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from core.edit_window import EditWindowMixin
 from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, FlockCost, DailyEntry
 from ..serializers import (
     LayerFarmSerializer, LayerFlockSerializer, FlockCostSerializer,
@@ -64,8 +65,12 @@ class FlockViewSet(viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
 
-class DailyEntryViewSet(viewsets.ModelViewSet):
-    queryset = DailyEntry.objects.select_related('flock').all()
+class DailyEntryViewSet(EditWindowMixin, viewsets.ModelViewSet):
+    """Layer daily entries. Managers add / change / delete within the Layer edit window
+    (Settings); older ones go to the owner for approval (core/edit_window.py)."""
+    app = 'layer'
+    model_label = 'LayerDailyEntry'
+    queryset = DailyEntry.objects.select_related('flock', 'shed', 'created_by').all()
     serializer_class = DailyEntrySerializer
     permission_classes = [IsAuthenticated]
 

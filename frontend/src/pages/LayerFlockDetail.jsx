@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import { todayISO } from '../utils/dates';
 import { Panel, StatTile } from '../components/ui';
 import { fmtDate } from '../utils/format';
 import useLayerRules from '../utils/useLayerRules';
+import LayerEntryEditor from '../components/LayerEntryEditor';
+import PendingChanges from '../components/PendingChanges';
+import { changeRequestAPI } from '../api/client';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 export default function LayerFlockDetail() {
@@ -20,6 +23,8 @@ export default function LayerFlockDetail() {
   const [move, setMove] = useState({ from_shed: '', to_shed: '', birds: '', date: todayISO() });
   const [prodShed, setProdShed] = useState('');
   const [msg, setMsg] = useState('');
+  const [editing, setEditing] = useState(null);          // date being edited
+  const [pending, setPending] = useState([]);
   const rules = useLayerRules();
   const bySheds = !!rules?.layer_track_by_shed;
   const [error, setError] = useState('');
@@ -36,6 +41,7 @@ export default function LayerFlockDetail() {
         setLoading(false);
       })
       .catch(() => setLoading(false));
+    changeRequestAPI.list({ app: 'layer', flock: id, status: 'pending' }).then(r => setPending(r.data)).catch(() => setPending([]));
   };
   useEffect(load, [id, prodShed]);
 
@@ -174,6 +180,8 @@ export default function LayerFlockDetail() {
         </Panel>
       )}
 
+      <PendingChanges rows={pending} app="layer" title="Waiting for the owner's approval" onDecided={load} />
+
       <Panel title="Production" actions={split && (
         <select className="filter-select" aria-label="Shed" value={prodShed} onChange={e => setProdShed(e.target.value)}>
           <option value="">Whole flock</option>
@@ -205,11 +213,17 @@ export default function LayerFlockDetail() {
             </div>
             <div className="table-wrapper">
               <table className="data-table cards-on-phone">
-                <thead><tr><th>Date</th><th className="r">Eggs</th><th className="r">Laying %</th><th className="r">Feed/egg</th><th className="r">Broken</th><th className="r">Feed kg</th><th className="r">Mort.</th><th className="r">Culls</th><th className="r">Live</th><th className="r">Total eggs</th></tr></thead>
+                <thead><tr><th>Date</th><th></th><th className="r">Eggs</th><th className="r">Laying %</th><th className="r">Feed/egg</th><th className="r">Broken</th><th className="r">Feed kg</th><th className="r">Mort.</th><th className="r">Culls</th><th className="r">Live</th><th className="r">Total eggs</th></tr></thead>
                 <tbody>
-                  {prod.rows.slice().reverse().map((r, i) => (
-                    <tr key={i}>
+                  {prod.rows.slice().reverse().map((r) => {
+                    const dayEntries = (entries || []).filter(e => e.date === r.date && (!prodShed || String(e.shed) === String(prodShed)));
+                    return (
+                    <Fragment key={r.date}>
+                    <tr>
                       <td className="cell-main"><span className="cell-title">{fmtDate(r.date)}</span> <span className="muted">day {r.day}</span></td>
+                      <td className="cell-action">{dayEntries.length > 0 && (
+                        <button type="button" className="btn btn-secondary btn-sm" aria-label={`Edit ${r.date}`} onClick={() => setEditing(editing === r.date ? null : r.date)}>
+                          {editing === r.date ? 'Close' : 'Edit'}</button>)}</td>
                       <td data-label="Eggs" className="r num">{fmt(r.eggs)}</td>
                       <td data-label="Laying %" className="r num">{r.laying_pct}%</td>
                       <td data-label="Feed/egg" className="r num">{r.feed_per_egg_g != null ? `${r.feed_per_egg_g} g` : '—'}</td>
@@ -220,7 +234,17 @@ export default function LayerFlockDetail() {
                       <td data-label="Live" className="r num">{fmt(r.live_birds)}</td>
                       <td data-label="Total eggs" className="r num">{fmt(r.cumulative_eggs)}</td>
                     </tr>
-                  ))}
+                    {editing === r.date && (
+                      <tr><td colSpan={11} className="cell-detail">
+                        {dayEntries.map(e => (
+                          <LayerEntryEditor key={e.id} entry={e} onCancel={() => setEditing(null)}
+                                            onDone={(m) => { setEditing(null); setMsg(m); load(); }} />
+                        ))}
+                      </td></tr>
+                    )}
+                    </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

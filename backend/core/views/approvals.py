@@ -15,14 +15,17 @@ class ChangeRequestSerializer(serializers.ModelSerializer):
     model_label = serializers.CharField(source='get_model_display', read_only=True)
     action_label = serializers.CharField(source='get_action_display', read_only=True)
     status_label = serializers.CharField(source='get_status_display', read_only=True)
-    farm_name = serializers.CharField(source='flock.farm.name', read_only=True)
-    farm_id = serializers.IntegerField(source='flock.farm_id', read_only=True)
+    farm_name = serializers.SerializerMethodField()
+    farm_id = serializers.IntegerField(source='flock.farm_id', read_only=True, default=None)
     requested_by_name = serializers.SerializerMethodField()
     decided_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = ChangeRequest
         fields = '__all__'
+
+    def get_farm_name(self, o):
+        return o.flock.farm.name if o.flock_id else o.subject
 
     def get_requested_by_name(self, o):
         return person(o.requested_by)
@@ -34,19 +37,29 @@ class ChangeRequestSerializer(serializers.ModelSerializer):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated, NotPlant])
 def change_requests(request):
-    """Admin: all; supervisors: requests on farms they can see. ?status=pending&flock=<id>"""
-    qs = (ChangeRequest.objects.select_related('flock__farm', 'requested_by', 'decided_by')
-          .filter(flock__farm_id__in=visible_farm_ids(request.user)))
+    """?app=feeds (default) | layer, &status=pending, &flock=<id>.
+    Feeds — admin: all; supervisors: requests on farms they can see. Other apps: anyone holding a
+    role in that app (core/app_access.py)."""
+    from ..app_access import app_role
+    app = request.query_params.get('app', 'feeds')
+    qs = ChangeRequest.objects.select_related('flock__farm', 'requested_by', 'decided_by').filter(app=app)
+    if app == 'feeds':
+        if getattr(getattr(request.user, 'profile', None), 'role', None) == 'staff':
+            return Response({'error': 'No Feeds access.'}, status=403)
+        qs = qs.filter(flock__farm_id__in=visible_farm_ids(request.user))
+    elif not app_role(request.user, app):
+        return Response({'error': 'No access to this app.'}, status=403)
     if request.query_params.get('status'):
         qs = qs.filter(status=request.query_params['status'])
     if request.query_params.get('flock'):
-        qs = qs.filter(flock_id=request.query_params['flock'])
+        key = 'flock_id' if app == 'feeds' else 'subject_id'
+        qs = qs.filter(**{key: request.query_params['flock']})
     return Response(ChangeRequestSerializer(qs[:300], many=True).data)
 
 
 def _pending(request, pk):
     if not is_admin(request.user):
-        return None, Response({'error': 'Only an admin can approve or reject changes.'}, status=403)
+        return None, Response({'error': 'Only an admin (the owner) can approve or reject changes.'}, status=403)
     cr = ChangeRequest.objects.filter(pk=pk).select_related('flock__farm').first()
     if cr is None:
         return None, Response({'error': 'Not found'}, status=404)

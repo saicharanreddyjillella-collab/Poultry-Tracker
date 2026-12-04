@@ -1226,3 +1226,21 @@ settings admin-only; plant user = feed only.
   (% vs previous 7 days, default 10). 0 turns an alert off.
 - Tests: layer_farm/tests/test_settings.py (6); e2e layer-settings.spec (1).
 - Bugs found: none.
+
+### Layer Phase 1 · step 5 — Edit window and approvals for any app (C2)  ✅ DONE
+- core/edit_window.py now serves any app: each app has its own window setting
+  (Feeds edit_window_days, Layer layer_edit_window_days) and its viewsets are
+  named in VIEWSETS. ChangeRequest gains app, subject and subject_id (the Feeds
+  flock link stays, now optional).
+- Layer daily entries: managers change or delete days inside the window at
+  once; older days (and adding an old day) need a reason and wait for the
+  owner. Approval applies it through the same checks; the audit trail shows
+  the owner who approved, the request keeps who asked and why.
+- Screens: flock page → Production → Edit on any day (change, delete); the
+  reason box says "Needs the owner's approval". Waiting requests show on the
+  flock page and on Today, where the owner approves or rejects.
+- /api/change-requests/?app=layer for anyone with a Layer role; app staff get
+  no Feeds requests.
+- Bugs found: the reason box sat inside the edit form — a form inside a form
+  submits the outer one, so the reason never went. Moved outside.
+- Tests: layer_farm/tests/test_edit_window.py (6); e2e layer-edit-window.spec (3).
