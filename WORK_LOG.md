@@ -1216,3 +1216,13 @@ settings admin-only; plant user = feed only.
     renamed `field_labels`.
 - Tests: core/tests/test_shared_audit.py (8, including the merge migration);
   e2e layer-activity.spec (3). Backend, vitest 63, e2e 161 green.
+
+### Layer Phase 1 · step 4 — Settings values (C4)  ✅ DONE
+- Shared settings gain a `decimal` type and a `group` (the heading a setting
+  sits under). Settings pages show groups; errors name the setting.
+- Layer settings: Grade eggs (on/off), Edit window (days, default 3 — separate
+  from the Feeds window), alerts: laying drop (points vs the flock's previous
+  7 days, default 5), deaths (% of birds a day, default 0.1), feed intake drop
+  (% vs previous 7 days, default 10). 0 turns an alert off.
+- Tests: layer_farm/tests/test_settings.py (6); e2e layer-settings.spec (1).
+- Bugs found: none.
