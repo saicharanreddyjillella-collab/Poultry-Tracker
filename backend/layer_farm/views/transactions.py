@@ -3,7 +3,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.core.exceptions import ValidationError
 from core.app_access import is_owner
-from django.utils.dateparse import parse_date
 
 from accounting.models import Party
 from inventory.models import Item, Unit
@@ -21,15 +20,24 @@ from ..services import (
     create_expense, create_egg_sale, create_bird_sale, create_collection, create_payment,
     reverse_transaction, set_party_opening, set_cash_opening,
 )
-from ._helpers import err, today_or
+from ._helpers import err, today_or, clean_errors
 
 
 def _party(pk):
-    return Party.objects.get(id=pk)
+    """A Layer party only — a Chicken Center customer can't be booked a Layer sale."""
+    p = Party.objects.filter(id=pk, business='layer').first()
+    if p is None:
+        raise ValidationError('Not a Layer party.')
+    return p
 
 
 def _item(pk):
-    return Item.objects.get(id=pk) if pk else None
+    if not pk:
+        return None
+    i = Item.objects.filter(id=pk, business='layer').first()
+    if i is None:
+        raise ValidationError('Not a Layer item.')
+    return i
 
 
 def _unit(pk):
@@ -44,6 +52,7 @@ def _flock(pk):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def purchases(request):
     if request.method == 'GET':
         qs = Purchase.objects.select_related('vendor', 'item', 'flock').all()
@@ -66,6 +75,7 @@ def purchases(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def feed_batches(request):
     if request.method == 'GET':
         qs = FeedBatch.objects.select_related('feed_item').prefetch_related('inputs').all()
@@ -88,6 +98,7 @@ def feed_batches(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def feed_to_flock(request):
     if request.method == 'GET':
         qs = FeedToFlock.objects.select_related('flock', 'feed_item').all()
@@ -108,6 +119,7 @@ def feed_to_flock(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def applications(request):
     if request.method == 'GET':
         qs = Application.objects.select_related('flock', 'item').all()
@@ -138,6 +150,7 @@ def _grade(gid):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def egg_sales(request):
     if request.method == 'GET':
         qs = EggSale.objects.select_related('party', 'flock', 'grade').all()
@@ -166,6 +179,7 @@ def egg_sales(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def bird_sales(request):
     if request.method == 'GET':
         qs = BirdSale.objects.select_related('party', 'flock', 'shed', 'invoice', 'voucher').all()
@@ -181,22 +195,23 @@ def bird_sales(request):
             kw = dict(birds=d['birds'], rate_basis=d['rate_basis'], rate=d['rate'])
         except KeyError as k:
             return Response({'error': f'{k.args[0]} is required.'}, status=400)
-        except (LayerFlock.DoesNotExist, Party.DoesNotExist, Shed.DoesNotExist):
+        except (LayerFlock.DoesNotExist, Shed.DoesNotExist):
             return Response({'error': 'Flock, trader or shed not found.'}, status=400)
         s = create_bird_sale(
-            flock=flock, party=party, date=today_or(parse_date(d['date']) if d.get('date') else None),
+            flock=flock, party=party, date=today_or(d.get('date')),
             weight_kg=d.get('weight_kg') or None, shed=shed, note=d.get('note', ''), user=request.user,
             allow_over_limit=bool(d.get('allow_over_limit')) and is_owner(request.user), **kw,
         )
         return Response(BirdSaleSerializer(s).data, status=201)
-    except (ValidationError, ArithmeticError, ValueError) as e:
-        return err(e) if isinstance(e, ValidationError) else Response({'error': 'Check the numbers entered.'}, status=400)
+    except ValidationError as e:
+        return err(e)
 
 
 # ─── COLLECTION / PAYMENT / EXPENSE ───
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def collections(request):
     if request.method == 'GET':
         qs = Collection.objects.select_related('party').all()
@@ -215,6 +230,7 @@ def collections(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def payments(request):
     if request.method == 'GET':
         qs = Payment.objects.select_related('party').all()
@@ -233,6 +249,7 @@ def payments(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def expenses(request):
     if request.method == 'GET':
         qs = Expense.objects.all()
@@ -261,6 +278,7 @@ _MODEL_MAP = {
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def reverse_entry(request, kind, pk):
     model = _MODEL_MAP.get(kind)
     if not model:
@@ -284,6 +302,7 @@ def reverse_entry(request, kind, pk):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def opening_party(request):
     d = request.data
     try:
@@ -296,6 +315,7 @@ def opening_party(request):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@clean_errors
 def opening_cash(request):
     d = request.data
     try:

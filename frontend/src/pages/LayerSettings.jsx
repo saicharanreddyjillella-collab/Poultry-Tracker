@@ -15,6 +15,7 @@ export default function LayerSettings() {
   const [gradeName, setGradeName] = useState('');
   const [centres, setCentres] = useState([]);
   const [centre, setCentre] = useState({ name: '', kind: 'VEHICLE' });
+  const [busy, setBusy] = useState(false);          // one add at a time: a double click must not add twice
 
   const load = () => Promise.all([layerAPI.farms(), layerAPI.sheds(), layerAPI.eggGrades(),
     accountingAPI.costCentres({ business: 'layer' })]).then(([f, s, g, c]) => {
@@ -26,11 +27,13 @@ export default function LayerSettings() {
   useEffect(() => { load(); }, []);
 
   const act = async (fn, done, after) => {
-    setError(''); setMsg('');
+    if (busy) return;
+    setError(''); setMsg(''); setBusy(true);
     try { await fn(); after?.(); setMsg(done); await load(); } catch (e) {
       const d = e.response?.data;
       setError(d && typeof d === 'object' ? Object.values(d).flat().join(' ') : getErrorMessage(e));
     }
+    setBusy(false);
   };
 
   const add = (e) => {
@@ -77,7 +80,7 @@ export default function LayerSettings() {
             <input id="shed-name" value={form.name} required placeholder="e.g. Shed 4" onChange={e => setForm({ ...form, name: e.target.value })} /></div>
           <div className="form-group"><label htmlFor="shed-cap">Capacity (birds)</label>
             <input id="shed-cap" inputMode="numeric" value={form.capacity} placeholder="optional" onChange={e => setForm({ ...form, capacity: e.target.value })} /></div>
-          <button type="submit" className="btn btn-primary" disabled={!farms.length}>Add shed</button>
+          <button type="submit" className="btn btn-primary" disabled={!farms.length || busy}>Add shed</button>
         </form>
         {!farms.length && <p className="panel-body muted">Add a farm first (Flocks → + Farm).</p>}
         {sheds.length > 0 && (
@@ -108,7 +111,7 @@ export default function LayerSettings() {
         <form className="inline-form" onSubmit={addGrade} aria-label="Add grade">
           <div className="form-group"><label htmlFor="grade-name">Grade name</label>
             <input id="grade-name" value={gradeName} required placeholder="e.g. Jumbo" onChange={e => setGradeName(e.target.value)} /></div>
-          <button type="submit" className="btn btn-primary">Add grade</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>Add grade</button>
         </form>
         {grades.length > 0 && (
           <div className="table-wrapper">
@@ -140,7 +143,7 @@ export default function LayerSettings() {
             <select id="cc-kind" value={centre.kind} onChange={e => setCentre({ ...centre, kind: e.target.value })}>
               <option value="VEHICLE">Vehicle</option><option value="SHED">Shed</option><option value="BATCH">Batch</option><option value="OTHER">Other</option>
             </select></div>
-          <button type="submit" className="btn btn-primary">Add</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>Add</button>
         </form>
         {centres.length > 0 && (
           <div className="table-wrapper">

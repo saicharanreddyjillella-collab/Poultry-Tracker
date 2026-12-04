@@ -18,7 +18,7 @@ from inventory.models import Item
 from inventory.services import record_movement, reverse_movements_for_voucher
 from invoicing.services import create_invoice, invoice_text
 from ..models import (
-    BUSINESS, LayerFlock, Purchase, FeedBatch, FeedBatchInput,
+    BUSINESS, LayerFlock, Shed, Purchase, FeedBatch, FeedBatchInput,
     FeedToFlock, Application, EggSale, BirdSale, Collection, Payment, Expense,
 )
 # WhatsApp — reuse chicken_center's pluggable sender/messages.
@@ -41,6 +41,30 @@ def flock_centre(flock):
                                  kind='FLOCK', business=BUSINESS)
 
 
+def _check_flock_day(flock, date, *, need_active=True):
+    """Costs and sales are booked against a live flock, on a real day: not after the flock is
+    closed (eggs already laid can still be sold — need_active=False), not in the future, not before
+    the birds came."""
+    if need_active and flock.status != 'ACTIVE':
+        raise ValidationError(f"{flock.name} is closed.")
+    date = _as_day(date)
+    if date > timezone.localdate():
+        raise ValidationError("Date cannot be in the future.")
+    if date < flock.placement_date:
+        raise ValidationError(f"Date is before the flock was placed ({flock.placement_date}).")
+
+
+def _as_day(date):
+    if isinstance(date, str):
+        try:
+            date = parse_date(date)
+        except ValueError:
+            date = None
+        if date is None:
+            raise ValidationError("Enter the date as YYYY-MM-DD.")
+    return date
+
+
 # ───────────────────── PURCHASES (from vendor) ─────────────────────
 
 _PUR_ACCOUNT = {
@@ -58,8 +82,14 @@ def create_purchase(*, vendor, kind, date, qty, rate, item=None, unit=None,
     qty = D(qty); rate = D(rate)
     if qty <= 0 or rate <= 0:
         raise ValidationError("Quantity and rate must be positive.")
+    if kind not in _PUR_ACCOUNT:
+        raise ValidationError("Pick what is being bought.")
     if kind == 'CHICK' and not flock:
         raise ValidationError("Chick purchase must be tagged to a flock.")
+    if kind in _PUR_STOCK_IN and not item:
+        raise ValidationError("Pick the item — it's added to stock.")
+    if flock and flock.status != 'ACTIVE':
+        raise ValidationError(f"{flock.name} is closed.")
     label = dict(Purchase.KIND).get(kind, kind)
 
     with transaction.atomic():
@@ -163,7 +193,7 @@ def egg_stock_on_hand(flock):
 def feed_batch_cost(feed_item):
     """Weighted-average cost per kg of feed made so far (for valuing transfers
     when no specific batch is chosen). Falls back to latest batch."""
-    batches = FeedBatch.objects.filter(feed_item=feed_item)
+    batches = FeedBatch.objects.filter(feed_item=feed_item).exclude(voucher__is_reversed=True)   # an undone batch never happened
     tot_kg = sum((b.output_kg for b in batches), Decimal('0'))
     tot_cost = sum((b.total_cost for b in batches), Decimal('0'))
     if tot_kg > 0:
@@ -180,6 +210,7 @@ def send_feed_to_flock(*, flock, feed_item, date, qty_kg, cost_per_kg=None,
     qty_kg = D(qty_kg)
     if qty_kg <= 0:
         raise ValidationError("Quantity must be positive.")
+    _check_flock_day(flock, date)
     avail = feed_on_hand(feed_item)
     if qty_kg > avail:
         raise ValidationError(
@@ -215,6 +246,7 @@ def apply_to_flock(*, flock, kind, date, amount, item=None, qty=0, note='', user
     amount = D(amount)
     if amount <= 0:
         raise ValidationError("Amount must be positive.")
+    _check_flock_day(flock, date)
     with transaction.atomic():
         v = post_voucher(
             date=date, vtype='JOURNAL',
@@ -246,13 +278,18 @@ def create_expense(*, date, account_code, amount, mode='CASH',
     if exp.type != 'EXPENSE':
         raise ValidationError(f"{account_code} is not an expense account.")
     mode_acc = {'CASH': 'CASH', 'UPI': 'UPI', 'BANK': 'BANK'}[mode]
+    date = _as_day(date)
+    if date > timezone.localdate():
+        raise ValidationError("Date cannot be in the future.")
 
-    # Who carries the expense: one flock, or active flocks by their share of live birds.
+    # Who carries the expense: one flock, or active flocks (already placed on that day) by their share
+    # of live birds.
     shares = []
     if flock:
+        _check_flock_day(flock, date)
         shares = [(flock, amount)]
     elif split_across_flocks:
-        active = list(LayerFlock.objects.filter(status='ACTIVE'))
+        active = list(LayerFlock.objects.filter(status='ACTIVE', placement_date__lte=date))
         total_birds = sum(f.live_birds for f in active) or 0
         if active and total_birds > 0:
             allocated = Decimal('0')
@@ -290,19 +327,22 @@ def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=N
     trays = D(trays); rate = D(rate_per_tray)
     if trays <= 0 or rate <= 0:
         raise ValidationError("Trays and rate must be positive.")
+    _check_flock_day(flock, date, need_active=False)      # a closed flock's leftover eggs can still be sold
     eggs_needed = trays * EGGS_PER_TRAY
-    graded = any(k is not None for k in flock.egg_stock_by_grade())
-    if grade is not None or graded:
-        available = flock.egg_stock_by_grade().get(grade.id if grade else None, 0)
-        what = f"{grade.name} eggs" if grade else "ungraded eggs"
-    else:
-        available, what = egg_stock_on_hand(flock), "eggs"
-    if eggs_needed > available:
-        avail_trays = round(D(available) / EGGS_PER_TRAY, 2)
-        raise ValidationError(
-            f"Only {available} {what} ({avail_trays} trays) in stock for {flock.name}. "
-            f"Cannot sell {trays} trays." + ("" if grade or graded else " Record daily egg production first."))
     with transaction.atomic():
+        # Lock the flock so two sales at the same moment can't both sell the same eggs.
+        LayerFlock.objects.select_for_update().get(id=flock.id)
+        graded = any(k is not None for k in flock.egg_stock_by_grade())
+        if grade is not None or graded:
+            available = flock.egg_stock_by_grade().get(grade.id if grade else None, 0)
+            what = f"{grade.name} eggs" if grade else "ungraded eggs"
+        else:
+            available, what = egg_stock_on_hand(flock), "eggs"
+        if eggs_needed > available:
+            avail_trays = round(D(available) / EGGS_PER_TRAY, 2)
+            raise ValidationError(
+                f"Only {available} {what} ({avail_trays} trays) in stock for {flock.name}. "
+                f"Cannot sell {trays} trays." + ("" if grade or graded else " Record daily egg production first."))
         # The sales invoice (C8): numbered, checked against the trader's credit limit (C10).
         inv = create_invoice(
             kind='SALE', business=BUSINESS, party=party, date=date, user=user, note=note,
@@ -361,7 +401,11 @@ def create_bird_sale(*, flock, party, date, birds, rate_basis, rate, weight_kg=N
         per_shed = flock.shed_birds() if by_shed() else {}
         if per_shed:
             if shed is None:
-                raise ValidationError("Pick the shed the birds are sold from — this flock is in more than one.")
+                holding = [sid for sid, n in per_shed.items() if n > 0]
+                if len(per_shed) == 1 or len(holding) == 1:           # only one shed to take them from
+                    shed = Shed.objects.get(id=(holding or list(per_shed))[0])
+                else:
+                    raise ValidationError("Pick the shed the birds are sold from — this flock is in more than one.")
             if shed.id not in per_shed:
                 raise ValidationError(f"{flock.name} has no birds in {shed.name}.")
             available, where = per_shed[shed.id], f" in {shed.name}"
@@ -369,6 +413,8 @@ def create_bird_sale(*, flock, party, date, birds, rate_basis, rate, weight_kg=N
             shed, available, where = None, flock.live_birds, ""
         if birds > available:
             raise ValidationError(f"Only {max(available, 0)} birds in {flock.name}{where}.")
+        if birds > flock.live_birds:                      # the flock's own count too, not just the shed's
+            raise ValidationError(f"Only {max(flock.live_birds, 0)} birds in {flock.name}.")
 
         amount = ((weight if by_kg else D(birds)) * rate).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         inv = create_invoice(
@@ -479,6 +525,12 @@ def create_payment(*, party, date, amount, mode='CASH', note='', user=None, agai
 def reverse_transaction(voucher, user=None):
     """Undo a layer transaction: its money and stock together. What it paid or owed, and the
     flock's income and costs, are read from the books, so they follow the reversal."""
+    batch = FeedBatch.objects.filter(voucher=voucher).first()
+    if batch:
+        # Feed already sent to flocks can't be un-made: feed on hand would go below zero.
+        short = batch.output_kg - feed_on_hand(batch.feed_item)
+        if short > 0:
+            raise ValidationError(f"{short.normalize():f} kg of this batch has gone to flocks — undo those first.")
     sold = BirdSale.objects.filter(voucher=voucher).select_related('flock').first()
     if sold and sold.flock.status == 'CLOSED':
         # Undoing a spent-hen sale brings the birds back — a closed flock can't have live birds.

@@ -11,7 +11,17 @@ class UnitSerializer(serializers.ModelSerializer):
                   'factor_to_base', 'active']
 
 
-class StockGroupSerializer(serializers.ModelSerializer):
+class BusinessFixedOnUpdate:
+    """`business` can be set when a record is made but never changed after: moving an item or stock
+    group to another business would carry its stock and history into the wrong books."""
+
+    def validate_business(self, v):
+        if self.instance is not None and v != self.instance.business:
+            raise serializers.ValidationError('This cannot be moved to another business.')
+        return v
+
+
+class StockGroupSerializer(BusinessFixedOnUpdate, serializers.ModelSerializer):
     path = serializers.ReadOnlyField()
     under_name = serializers.CharField(source='under.name', read_only=True, default=None)
 
@@ -22,7 +32,7 @@ class StockGroupSerializer(serializers.ModelSerializer):
         read_only_fields = ['is_primary']
 
 
-class ItemSerializer(serializers.ModelSerializer):
+class ItemSerializer(BusinessFixedOnUpdate, serializers.ModelSerializer):
     base_unit_symbol = serializers.CharField(source='base_unit.symbol', read_only=True)
     stock_group_name = serializers.CharField(source='stock_group.name', read_only=True, default=None)
     stock_group_path = serializers.CharField(source='stock_group.path', read_only=True, default=None)

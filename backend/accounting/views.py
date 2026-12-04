@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -44,6 +45,7 @@ class PartyViewSet(viewsets.ModelViewSet):
         from .services import set_party_opening
         opening = serializer.validated_data.pop('opening_balance', None)
         as_of = serializer.validated_data.pop('opening_as_of', None)
+        self._owner_sets_credit(serializer)
         party = serializer.save()
         if opening:
             set_party_opening(party=party, amount=opening,
@@ -57,14 +59,20 @@ class PartyViewSet(viewsets.ModelViewSet):
         serializer.save()
 
     def _owner_sets_credit(self, serializer):
-        """Credit terms are the owner's call."""
+        """Credit terms (and which control account a party sits under) are the owner's call — on
+        create as well as update, otherwise a manager just sets them when making the party. On
+        create the comparison is against 'not set' (None)."""
         from rest_framework.exceptions import PermissionDenied
         from core.app_access import is_owner
         inst = serializer.instance
+        if is_owner(self.request.user):
+            return
         for k in ('credit_limit', 'credit_days'):
-            if k in serializer.validated_data and serializer.validated_data[k] != getattr(inst, k, None) \
-                    and not is_owner(self.request.user):
+            if k in serializer.validated_data and serializer.validated_data[k] != getattr(inst, k, None):
                 raise PermissionDenied('Only the owner sets credit limits and days.')
+        if inst is not None and 'control_account' in serializer.validated_data \
+                and serializer.validated_data['control_account'] != inst.control_account:
+            raise PermissionDenied('Only the owner changes a party\'s control account.')
 
     @action(detail=True, methods=['get'], url_path='open-items')
     def open_items(self, request, pk=None):
@@ -140,7 +148,7 @@ class VoucherViewSet(viewsets.ReadOnlyModelViewSet):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def party_statement(request, party_id):
-    party = Party.objects.get(id=party_id)
+    party = get_object_or_404(Party, id=party_id)        # unknown id → 404, not a 500
     df = request.query_params.get('from')
     dt = request.query_params.get('to')
     return Response(party_ledger(party, date_from=df, date_to=dt))
@@ -149,7 +157,7 @@ def party_statement(request, party_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def account_statement(request, account_id):
-    account = Account.objects.get(id=account_id)
+    account = get_object_or_404(Account, id=account_id)
     df = request.query_params.get('from')
     dt = request.query_params.get('to')
     biz = request.query_params.get('business')

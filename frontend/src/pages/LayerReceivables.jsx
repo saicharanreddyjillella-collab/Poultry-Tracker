@@ -21,6 +21,8 @@ export default function LayerReceivables() {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const ticket = useRef(0);
+  const itemsTicket = useRef(0);      // only the party opened last may fill the bills list
+  const [savingTerms, setSavingTerms] = useState(false);
 
   const load = () => {
     const t = ++ticket.current;
@@ -34,10 +36,13 @@ export default function LayerReceivables() {
 
   const toggle = (row) => {
     setSent(null); setMsg(''); setError('');
+    const t = ++itemsTicket.current;
     if (open === row.party_id) { setOpen(null); return; }
     setOpen(row.party_id); setItems(null);
     setTerms({ credit_limit: row.credit_limit ?? '', credit_days: row.credit_days ?? '' });
-    accountingAPI.openItems(row.party_id, side).then(r => setItems(r.data)).catch(e => setError(getErrorMessage(e)));
+    accountingAPI.openItems(row.party_id, side)
+      .then(r => { if (t === itemsTicket.current) setItems(r.data); })
+      .catch(e => { if (t === itemsTicket.current) setError(getErrorMessage(e)); });
   };
 
   const send = async (row, reminder) => {
@@ -47,9 +52,11 @@ export default function LayerReceivables() {
 
   const saveTerms = async (e, row) => {
     e.preventDefault(); setError(''); setMsg('');
+    if (savingTerms) return;
+    setSavingTerms(true);
     try {
       await accountingAPI.patchParty(row.party_id, {
-        credit_limit: terms.credit_limit === '' ? null : terms.credit_limit,
+        credit_limit: String(terms.credit_limit).trim() === '' ? null : String(terms.credit_limit).replace(/,/g, '').trim(),
         credit_days: terms.credit_days === '' ? null : parseInt(terms.credit_days, 10),
       });
       setMsg(`Credit terms saved for ${row.name}.`);
@@ -58,6 +65,7 @@ export default function LayerReceivables() {
       const d = err.response?.data;
       setError(d && typeof d === 'object' && !d.detail ? Object.values(d).flat().join(' ') : getErrorMessage(err));
     }
+    setSavingTerms(false);
   };
 
   const t = data?.totals || {};
@@ -76,7 +84,7 @@ export default function LayerReceivables() {
         <span className="seg" role="group" aria-label="Side">
           {SIDES.map(([k, label]) => (
             <button key={k} type="button" className={`seg-btn ${side === k ? 'on' : ''}`} aria-pressed={side === k}
-              onClick={() => { setSide(k); setOpen(null); }}>{label}</button>
+              onClick={() => { itemsTicket.current++; setSide(k); setOpen(null); }}>{label}</button>
           ))}
         </span>
       </div>
@@ -157,7 +165,7 @@ export default function LayerReceivables() {
                               <div className="form-group"><label htmlFor={`cd-${r.party_id}`}>Credit days</label>
                                 <input id={`cd-${r.party_id}`} inputMode="numeric" placeholder="none" value={terms.credit_days}
                                   onChange={e => setTerms({ ...terms, credit_days: e.target.value })} /></div>
-                              <button type="submit" className="btn btn-secondary">Save terms</button>
+                              <button type="submit" className="btn btn-secondary" disabled={savingTerms}>Save terms</button>
                             </form>
                           )}
                           {side === 'receivable' && !isAdmin && (r.credit_limit != null || r.credit_days != null) && (

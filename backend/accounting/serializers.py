@@ -11,7 +11,17 @@ class AccountSerializer(serializers.ModelSerializer):
                   'business', 'active', 'balance']
 
     def get_balance(self, obj):
-        return obj.balance()
+        # The chart of accounts is shared, but a balance is one business's money: use the business
+        # asked for (?business=). With none named only the owner gets the all-business total;
+        # anyone else gets null so a Layer manager can't read Feeds or Chicken totals.
+        request = self.context.get('request')
+        if request is None:                      # internal use, no caller to protect
+            return obj.balance()
+        biz = request.query_params.get('business')
+        if biz:
+            return obj.balance(business=biz)
+        from core.app_access import is_owner
+        return obj.balance() if is_owner(request.user) else None
 
 
 class PartySerializer(serializers.ModelSerializer):
@@ -33,6 +43,12 @@ class PartySerializer(serializers.ModelSerializer):
     def validate_credit_limit(self, v):
         if v is not None and v < 0:
             raise serializers.ValidationError('Credit limit cannot be negative.')
+        return v
+
+    def validate_business(self, v):
+        # A record never moves to another business: that would drag its whole ledger across.
+        if self.instance is not None and v != self.instance.business:
+            raise serializers.ValidationError('A party cannot be moved to another business.')
         return v
 
     def get_balance(self, obj):

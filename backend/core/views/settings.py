@@ -76,9 +76,13 @@ def rule_settings(request):
                 cleaned[key] = app_settings.clean(key, value)
             except ValueError as e:
                 errors[key] = str(e)
+        current = app_settings.all_values()
+        for key, value in cleaned.items():
+            problem = value != current[key] and app_settings.guard_problem(key, current[key], value)
+            if problem:
+                errors[key] = problem
         if errors:
             return Response(errors, status=400)
-        current = app_settings.all_values()
         for key, value in cleaned.items():
             if value == current[key]:
                 continue                     # unchanged: no write, so the activity log only shows real changes

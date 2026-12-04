@@ -10,10 +10,12 @@ When a business event moves both money and stock, the business module makes
 two coordinated calls — post_voucher() here and record_movement() in
 inventory — passing the voucher to link them.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from ..models import Account, Voucher, Entry, BookLock
+
+CENT = Decimal('0.01')
 
 
 def D(v):
@@ -59,8 +61,10 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
         acc = ln['account']
         if isinstance(acc, str):
             acc = Account.objects.get(code=acc)
-        debit = D(ln.get('debit', 0) or 0)
-        credit = D(ln.get('credit', 0) or 0)
+        # Round each line to whole paise BEFORE adding up and checking balance: the database stores
+        # 2 decimals per entry, so unrounded lines could pass the check here yet be saved unbalanced.
+        debit = D(ln.get('debit', 0) or 0).quantize(CENT, rounding=ROUND_HALF_UP)
+        credit = D(ln.get('credit', 0) or 0).quantize(CENT, rounding=ROUND_HALF_UP)
         if debit < 0 or credit < 0:
             raise ValidationError("Debit/credit cannot be negative.")
         if debit > 0 and credit > 0:

@@ -140,3 +140,36 @@ def test_api_value_count_and_today_alert(admin_user, vendor, vitamin):
     assert owner.patch(f'/api/inventory/items/{vitamin.id}/', {'reorder_level': '8'}, format='json').status_code == 200
     alerts = manager.get('/api/layer/dashboard/').data['alerts']
     assert [a['message'] for a in alerts if a['kind'] == 'stock'] == ['Vitamin mix: 8 kg left — reorder level 8 kg.']
+
+
+# ── Review fixes: unit families and the book lock ──
+def test_unit_must_be_in_the_items_family(books, vendor):
+    from accounting.models import BookLock
+    kg = Unit.objects.get(symbol='kg')
+    bag = Unit.objects.create(name='Bag50', symbol='bag50', base_unit=kg, factor_to_base=Decimal('50'))
+    bags = Unit.objects.create(name='Bags', symbol='bags')               # its own root, no link to kg
+    bag_item = Item.objects.create(name='Maize bag', base_unit=bag, business='layer')
+    with pytest.raises(ValidationError, match='bag50'):
+        record_movement(item=bag_item, mtype='PURCHASE_IN', qty=100, unit=bags, date=TODAY, business='layer')
+    # 100 kg into a bag item is 2 bags; 3 bags into a kg item is 150 kg
+    m = record_movement(item=bag_item, mtype='PURCHASE_IN', qty=100, unit=kg, date=TODAY, business='layer')
+    assert m.qty_in_base == Decimal('2')
+    kg_item = Item.objects.create(name='Maize kg', base_unit=kg, business='layer')
+    m = record_movement(item=kg_item, mtype='PURCHASE_IN', qty=3, unit=bag, date=TODAY, business='layer')
+    assert m.qty_in_base == Decimal('150')
+    other = Unit.objects.create(name='Tray', symbol='tray')
+    with pytest.raises(ValidationError):
+        record_movement(item=kg_item, mtype='PURCHASE_IN', qty=1, unit=other, date=TODAY, business='layer')
+
+
+def test_stock_movement_respects_the_book_lock(vendor, vitamin):
+    from accounting.models import BookLock
+    buy(vendor, vitamin, 10, 100, days_ago=5)
+    BookLock.objects.create(business='layer', closed_through=TODAY - 2 * DAY)
+    with pytest.raises(ValidationError, match='closed'):
+        post_count(business='layer', date=TODAY - 3 * DAY, counts=[{'item': vitamin, 'counted': 4}])
+    with pytest.raises(ValidationError, match='closed'):
+        record_movement(item=vitamin, mtype='ADJUST', qty=1, unit=vitamin.base_unit, date=str(TODAY - 3 * DAY),
+                        business='layer')
+    assert StockMovement.objects.filter(item=vitamin).count() == 1
+    post_count(business='layer', date=TODAY, counts=[{'item': vitamin, 'counted': 4}])   # open days still fine

@@ -182,3 +182,11 @@ def test_layer_egg_sale_and_purchase_are_invoices(owner, trader, vendor, medicin
     # cancelling the egg-sale invoice undoes the egg sale too (Layer's own records)
     assert owner.post(f'/api/invoicing/invoices/{inv.id}/cancel/').status_code == 200
     assert f.eggs_sold == 0
+
+
+def test_invoice_discount_and_amount_are_whole_paise(trader):
+    inv = egg_invoice(trader, trays=3, rate=150, discount=Decimal('10.005'))
+    ln = inv.lines.get()
+    assert ln.discount == Decimal('10.01') and ln.amount == Decimal('439.99')
+    assert inv.discount == Decimal('10.01') and inv.total == Decimal('439.99')
+    assert inv.voucher.total_debit == inv.voucher.total_credit == Decimal('439.99')

@@ -1477,3 +1477,45 @@ settings admin-only; plant user = feed only.
 - Bug: nothing loaded the chart of accounts or units on a server — a fresh Layer deploy would fail on
   its first sale. The backend now runs seed_accounts and seed_units (both only add what's missing)
   after migrations on every start.
+
+### Layer review fixes (owner-only flocks and farms, corrections, counts, books)
+- Flocks and farms: placing, editing and deleting is the owner's (403 for managers, enforced in the viewsets).
+  A flock's status is read-only (close / reopen only); its birds can't change once entries, sales or shed
+  placements exist; a flock with entries, sales or money can't be deleted.
+- Daily entries: a correction is checked like a new one (closed flock, live birds with the entry's own
+  losses added back, per shed). A graded day can't have eggs / broken changed without grades; grades already
+  on the entry stay valid when retired.
+- Counts: a spent-hen sale is also checked against the flock's live birds; a lone shed is used when none is
+  given; a shed move can't be deleted if it leaves a shed below zero; sheds with moves out or sales can't be deleted.
+- Books: Layer sales / purchases only take Layer parties and items; feed cost ignores reversed batches; a feed
+  batch whose feed went to flocks can't be reversed; costs and sales refuse closed flocks and future dates (eggs
+  of a closed flock can still be sold; the sale locks the flock); bad numbers are a 400 in every view; stocked
+  purchases need an item; migration 0009 books un-taggable old costs to OTHERUSED (not "medicine").
+- Alerts: deaths alert counts culls too. Serializers return is_reversed everywhere.
+- Screens: Balance Sheet and Cash Book drawn, by-flock total counts top-level rows only; flock page entry asks
+  for a reason when back-dated; delete entry asks first; party credit limit / days (owner); no double submits;
+  commas stripped from numbers; open-bills race fixed; flock / farm buttons hidden from managers.
+- Also done: `seed_accounts` has OTHERUSED (FLOCK group); turning off "track by shed" is refused while an active
+  flock is split across sheds (core/app_settings.py GUARDS, registered by layer_farm/apps.py).
+
+### Shared books and access review fixes (from the Opus review, Dec 2026)
+Access:
+- /api/invoicing/ was outside the app gate — any signed-in Feeds user could list or create invoices of any
+  business. Now gated like accounting and inventory.
+- The gate checked ?business= while views used the body's business: a manager could write into another
+  business by naming theirs in the URL. Every named business is checked; a URL/body mismatch is refused.
+- Units and the chart of accounts are read-only for non-owners (a manager could retype an account or a unit's
+  factor for every business). Account balances are scoped to the business asked for.
+- Party statements are gated by the party's business (and 404 for unknown parties).
+- A party, item or stock group can't be moved to another business; control-account changes and credit terms
+  (also on create) are owner-only.
+Money and stock:
+- Units convert only within their family (a bag item bought as "100 kg" was recorded as 100 bags).
+- Stock movements and counts obey the book lock (a count inside closed books changed that period's profit).
+- Profit by flock with only a start date, and the combined (all-business) P&L and balance sheet, now count
+  stock correctly. Cost-centre rows say whether they are top-level (totals add those only).
+- Invoice discounts and amounts are rounded to paise, and post_voucher rounds each line before the balance
+  check (on Postgres a three-decimal discount could store an unbalanced voucher).
+- Known limit: overdue days use the party's current credit days, not the invoice's own due date.
+Tests: accounting/tests/test_access_and_money_fixes.py, inventory/invoicing additions (17, each failing on the
+old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.

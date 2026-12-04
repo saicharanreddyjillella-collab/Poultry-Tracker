@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { layerAPI, getErrorMessage } from '../api/client';
 import useApprovalSave from '../utils/useApprovalSave';
 import ReasonDialog from './ReasonDialog';
+import ConfirmModal from './ConfirmModal';
 import { fmtDate } from '../utils/format';
 import useEggGrades, { gradesPayload } from '../utils/useEggGrades';
 import GradeInputs from './GradeInputs';
@@ -15,6 +16,7 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
   const [form, setForm] = useState(Object.fromEntries(FIELDS.map(([k]) => [k, String(entry[k] ?? '')])));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const { run, dialogProps } = useApprovalSave();
   const { all } = useEggGrades();
   // A graded entry is edited by grade (retired grades it used included); an entry made before
@@ -44,7 +46,7 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
     if (graded) changed.grades = gradesPayload(gradeVals);
     go((extra) => layerAPI.updateDailyEntry(entry.id, { ...changed, ...extra }), `Saved ${fmtDate(entry.date)}.`);
   };
-  const remove = () => go((extra) => layerAPI.deleteDailyEntry(entry.id, extra), `Deleted the entry for ${fmtDate(entry.date)}.`);
+  const remove = () => { setConfirmDelete(false); go((extra) => layerAPI.deleteDailyEntry(entry.id, extra), `Deleted the entry for ${fmtDate(entry.date)}.`); };
 
   return (
     <>
@@ -58,7 +60,7 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
       </div>
       {error && <p className="error-msg" role="alert">{error}</p>}
       <div className="form-actions">
-        <button type="button" className="btn btn-secondary btn-danger-text" disabled={busy} onClick={remove}>Delete entry</button>
+        <button type="button" className="btn btn-secondary btn-danger-text" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete entry</button>
         <span className="head-spacer" />
         <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={busy}>Save changes</button>
@@ -66,6 +68,9 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
     </form>
     {/* outside the form: a form inside a form would submit the outer one */}
     <ReasonDialog {...dialogProps} title="Needs the owner's approval" />
+    <ConfirmModal open={confirmDelete} title="Delete this entry?" danger confirmText="Delete entry"
+      message={`The entry for ${fmtDate(entry.date)}${entry.shed_name ? ` (${entry.shed_name})` : ''} will be removed.`}
+      onConfirm={remove} onCancel={() => setConfirmDelete(false)} />
     </>
   );
 }

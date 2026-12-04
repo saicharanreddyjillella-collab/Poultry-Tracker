@@ -15,6 +15,7 @@ export default function LayerFeedMill() {
   const [inputs, setInputs] = useState([{ item: '', qty_kg: '', cost: '' }]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [stock, setStock] = useState([]);
   const load = () => {
@@ -35,19 +36,26 @@ export default function LayerFeedMill() {
 
   const submit = async (e) => {
     e.preventDefault(); setError('');
+    if (saving) return;
+    const num = (v) => String(v ?? '').replace(/,/g, '').trim();
+    // A row with some fields filled but not all would be dropped silently: say which one instead.
+    const partial = inputs.findIndex(i => [i.item, i.qty_kg, i.cost].some(Boolean) && ![i.item, i.qty_kg, i.cost].every(Boolean));
+    if (partial >= 0) { setError(`Material row ${partial + 1} is incomplete — pick the material and enter its kg and cost, or remove the row.`); return; }
     const validInputs = inputs.filter(i => i.item && i.qty_kg && i.cost);
     if (!validInputs.length) { setError('Add at least one material.'); return; }
+    setSaving(true);
     try {
       await layerAPI.createFeedBatch({
-        date: form.date, feed_item: form.feed_item, output_kg: form.output_kg,
-        overhead: form.overhead || 0,
-        inputs: validInputs.map(i => ({ item: i.item, qty_kg: i.qty_kg, cost: i.cost })),
+        date: form.date, feed_item: form.feed_item, output_kg: num(form.output_kg),
+        overhead: num(form.overhead) || 0,
+        inputs: validInputs.map(i => ({ item: i.item, qty_kg: num(i.qty_kg), cost: num(i.cost) })),
       });
       setShow(false);
       setForm({ date: todayISO(), feed_item: '', output_kg: '', overhead: '' });
       setInputs([{ item: '', qty_kg: '', cost: '' }]);
       load();
     } catch (err) { setError(getErrorMessage(err)); }
+    setSaving(false);
   };
 
   if (loading) return <p className="muted page">Loading…</p>;
@@ -113,7 +121,7 @@ export default function LayerFeedMill() {
 
           <div className="form-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setShow(false)}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Save Batch</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>Save Batch</button>
           </div>
         </form>
         </Panel>

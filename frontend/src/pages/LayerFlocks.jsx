@@ -5,6 +5,7 @@ import { todayISO } from '../utils/dates';
 import { Chip, Panel } from '../components/ui';
 import { fmtDate } from '../utils/format';
 import useLayerRules from '../utils/useLayerRules';
+import { useAuth } from '../context/AuthContext';
 
 export default function LayerFlocks() {
   const [flocks, setFlocks] = useState([]);
@@ -12,6 +13,8 @@ export default function LayerFlocks() {
   const [sheds, setSheds] = useState([]);
   const [alloc, setAlloc] = useState({});           // shed id -> birds, when flocks are tracked by shed
   const rules = useLayerRules();
+  const { isAdmin } = useAuth();                  // placing flocks and adding farms is the owner's
+  const [saving, setSaving] = useState(false);
   const bySheds = !!rules?.layer_track_by_shed;
   const [showFlock, setShowFlock] = useState(false);
   const [showFarm, setShowFarm] = useState(false);
@@ -31,22 +34,28 @@ export default function LayerFlocks() {
 
   const submitFarm = async (e) => {
     e.preventDefault(); setError('');
+    if (saving) return;
+    setSaving(true);
     try {
       await layerAPI.createFarm(farmForm);
       setShowFarm(false); setFarmForm({ name: '', code: '', location: '' }); load();
     } catch (err) { setError(getErrorMessage(err)); }
+    setSaving(false);
   };
 
   const submitFlock = async (e) => {
     e.preventDefault(); setError('');
+    if (saving) return;
+    setSaving(true);
     try {
       const placements = Object.entries(alloc).filter(([, n]) => parseInt(n) > 0).map(([shed, n]) => ({ shed: Number(shed), birds: parseInt(n) }));
-      await layerAPI.createFlock({ ...flockForm, bird_count: parseInt(flockForm.bird_count), age_at_placement_weeks: parseInt(flockForm.age_at_placement_weeks) || 0, ...(placements.length ? { placements } : {}) });
+      await layerAPI.createFlock({ ...flockForm, bird_count: parseInt(String(flockForm.bird_count).replace(/,/g, '')), age_at_placement_weeks: parseInt(flockForm.age_at_placement_weeks) || 0, ...(placements.length ? { placements } : {}) });
       setShowFlock(false); setFlockForm({ farm: '', name: '', placement_date: todayISO(), bird_count: '', age_at_placement_weeks: '' }); setAlloc({}); load();
     } catch (err) {
       const d = err.response?.data;
       setError(d && typeof d === 'object' && !d.detail ? Object.values(d).flat().join(' ') : getErrorMessage(err));
     }
+    setSaving(false);
   };
 
   if (loading) return <p className="muted page">Loading…</p>;
@@ -63,14 +72,14 @@ export default function LayerFlocks() {
           <p className="farm-meta">{active} active · {flocks.length - active} closed · {farms.length} farm{farms.length === 1 ? '' : 's'}{bySheds ? ` · ${sheds.filter(x => x.active).length} sheds` : ''}</p>
         </div>
         <div className="header-actions">
-          <button className="btn btn-secondary" onClick={() => { setShowFarm(!showFarm); setShowFlock(false); }}>+ Farm</button>
-          <button className="btn btn-primary" onClick={() => { setShowFlock(!showFlock); setShowFarm(false); }}>+ Flock</button>
+          {isAdmin && <button className="btn btn-secondary" onClick={() => { setShowFarm(!showFarm); setShowFlock(false); }}>+ Farm</button>}
+          {isAdmin && <button className="btn btn-primary" onClick={() => { setShowFlock(!showFlock); setShowFarm(false); }}>+ Flock</button>}
         </div>
       </div>
 
       {error && <div className="error-msg" role="alert">{error}</div>}
 
-      {showFarm && (
+      {isAdmin && showFarm && (
         <Panel title="Add farm">
           <form onSubmit={submitFarm} className="panel-body form-narrow">
             <div className="form-row">
@@ -80,19 +89,19 @@ export default function LayerFlocks() {
             <div className="form-group"><label>Location</label><input value={farmForm.location} onChange={e => setFarmForm({ ...farmForm, location: e.target.value })} /></div>
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShowFarm(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary">Save Farm</button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>Save Farm</button>
             </div>
           </form>
         </Panel>
       )}
 
-      {showFlock && (
+      {isAdmin && showFlock && (
         <Panel title="Place new flock">
           <form onSubmit={submitFlock} className="panel-body form-narrow">
             {farms.length === 0 && <p className="farm-meta">Add a farm first.</p>}
             <div className="form-group">
               <label>Farm *</label>
-              <select value={flockForm.farm} onChange={e => setFlockForm({ ...flockForm, farm: e.target.value })} required>
+              <select value={flockForm.farm} onChange={e => { setFlockForm({ ...flockForm, farm: e.target.value }); setAlloc({}); }} required>
                 <option value="">Select farm…</option>
                 {farms.map(f => <option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}
               </select>
@@ -123,7 +132,7 @@ export default function LayerFlocks() {
             </div>
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShowFlock(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary">Place Flock</button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>Place Flock</button>
             </div>
           </form>
         </Panel>
@@ -151,7 +160,7 @@ export default function LayerFlocks() {
               </tbody>
             </table>
           </div>
-        ) : <p className="panel-body muted">No flocks yet. Add a farm or shed, then place a flock.</p>}
+        ) : <p className="panel-body muted">No flocks yet.{isAdmin ? ' Add a farm or shed, then place a flock.' : ' The owner places flocks.'}</p>}
       </Panel>
     </div>
   );

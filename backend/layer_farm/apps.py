@@ -12,6 +12,8 @@ class LayerFarmConfig(AppConfig):
         from .services import reverse_transaction
         CANCEL_HOOKS['layer.'] = lambda voucher, user: reverse_transaction(voucher, user=user)
         post_save.connect(_flock_centre, sender='layer_farm.LayerFlock', dispatch_uid='layer_flock_centre')
+        from core.app_settings import GUARDS
+        GUARDS.setdefault('layer_track_by_shed', []).append(_split_flocks_block_shed_off)
 
 
 def _flock_centre(sender, instance, raw=False, **kw):
@@ -23,3 +25,16 @@ def _flock_centre(sender, instance, raw=False, **kw):
     if c.active != (instance.status == 'ACTIVE'):
         c.active = instance.status == 'ACTIVE'
         c.save(update_fields=['active'])
+
+
+def _split_flocks_block_shed_off(old, new):
+    """Turning "track by shed" off while a flock is split would leave its sheds' counts stranded
+    (later deaths are entered without a shed): bring the flock back to one shed first."""
+    if old and not new:
+        from .models import LayerFlock
+        split = [f.name for f in LayerFlock.objects.filter(status='ACTIVE')
+                 if len([n for n in f.shed_birds().values() if n > 0]) > 1]
+        if split:
+            return (f"{', '.join(split)} {'is' if len(split) == 1 else 'are'} split across sheds. "
+                    "Move the birds into one shed (or close the flock) before turning this off.")
+    return None

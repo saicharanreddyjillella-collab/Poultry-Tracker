@@ -73,7 +73,10 @@ def open_items(party, side='receivable', upto=None, today=None):
     """Bills still open (part-paid or unpaid), oldest first, and money paid in advance.
 
     {'bills': [{voucher_id, date, type, narration, amount, paid, due, age_days, due_date,
-                overdue_days}], 'advance': x, 'total': due - advance}"""
+                overdue_days}], 'advance': x, 'total': due - advance}
+
+    Known limit: overdue days are counted from the party's CURRENT credit_days, not the due date
+    stored on each invoice, so changing a party's credit days changes the overdue days of old bills."""
     today = today or upto or timezone.localdate()
     bills, pays = _movements(party, side, upto)
     paid, pool = _settle(party, bills, pays)

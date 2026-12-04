@@ -1,6 +1,7 @@
 from decimal import Decimal
 from rest_framework import serializers
 from django.db import transaction
+from django.db.models import Q
 from .models import (
     LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, EggGrade, DailyEntryGrade, Purchase, FeedBatch, FeedBatchInput,
     FeedToFlock, Application, DailyEntry, EggSale, BirdSale, Collection, Payment, Expense,
@@ -70,7 +71,7 @@ class LayerFlockSerializer(serializers.ModelSerializer):
                   'placement_date', 'bird_count', 'age_at_placement_weeks', 'status', 'closed_on', 'age_days',
                   'live_birds', 'birds_sold', 'total_mortality', 'total_culls', 'total_cost',
                   'total_eggs', 'eggs_sold', 'egg_stock', 'egg_revenue', 'placements', 'sheds']
-        read_only_fields = ['closed_on']
+        read_only_fields = ['closed_on', 'status']      # closing / reopening go through /close/ and /reopen/
 
     def validate_age_at_placement_weeks(self, v):
         if v > 80:
@@ -89,6 +90,11 @@ class LayerFlockSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         placements = attrs.get('placements') or []
+        f = self.instance
+        if f and 'bird_count' in attrs and attrs['bird_count'] != f.bird_count and (
+                f.daily_entries.exists() or f.bird_sales.exists() or f.placements.exists()):
+            raise serializers.ValidationError({'bird_count': "Birds placed can't change after entries, sales or sheds are "
+                                                             "recorded; correct with deaths or culls."})
         if placements:
             if self.instance:
                 raise serializers.ValidationError({'placements': 'Sheds are set when the flock is placed; move birds with a transfer.'})
@@ -174,22 +180,24 @@ class FeedBatchSerializer(serializers.ModelSerializer):
 class FeedToFlockSerializer(serializers.ModelSerializer):
     flock_name = serializers.CharField(source='flock.name', read_only=True)
     feed_name = serializers.CharField(source='feed_item.name', read_only=True)
+    is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
 
     class Meta:
         model = FeedToFlock
         fields = ['id', 'flock', 'flock_name', 'feed_item', 'feed_name', 'date',
-                  'qty_kg', 'cost_per_kg', 'amount', 'note', 'created_at']
+                  'qty_kg', 'cost_per_kg', 'amount', 'note', 'is_reversed', 'created_at']
         read_only_fields = ['amount']
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
     flock_name = serializers.CharField(source='flock.name', read_only=True)
     item_name = serializers.CharField(source='item.name', read_only=True, default=None)
+    is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
 
     class Meta:
         model = Application
         fields = ['id', 'flock', 'flock_name', 'kind', 'item', 'item_name',
-                  'date', 'qty', 'amount', 'note', 'created_at']
+                  'date', 'qty', 'amount', 'note', 'is_reversed', 'created_at']
 
 
 class DailyEntrySerializer(serializers.ModelSerializer):
@@ -218,12 +226,20 @@ class DailyEntrySerializer(serializers.ModelSerializer):
         """Grades given: they must be active, and eggs = graded good eggs + broken (eggs is filled in
         when left out). Grading on and no grades on a new entry with eggs: ask for the split."""
         grades = attrs.get('grades')
+        inst = self.instance
         if grades is None:
-            day = attrs.get('date', getattr(self.instance, 'date', None))
-            if grading_on(day) and not self.instance and (attrs.get('eggs') or 0) > 0:
+            day = attrs.get('date', getattr(inst, 'date', None))
+            if grading_on(day) and not inst and (attrs.get('eggs') or 0) > 0:
                 raise serializers.ValidationError({'grades': 'Grading is on: split the good eggs by grade.'})
+            # A graded day keeps its grade lines: changing eggs or broken alone would leave them stale
+            # (stock by grade would disagree with egg stock).
+            if inst and inst.grades.exists() and (
+                    ('eggs' in attrs and attrs['eggs'] != inst.eggs) or ('broken' in attrs and attrs['broken'] != inst.broken)):
+                raise serializers.ValidationError({'grades': 'This day is graded — change the eggs by grade.'})
             return
-        known = {str(g.id): g for g in EggGrade.objects.filter(active=True)}
+        # New grades must be active; grades already on this entry stay valid even if retired since.
+        keep = list(inst.grades.values_list('grade_id', flat=True)) if inst else []
+        known = {str(g.id): g for g in EggGrade.objects.filter(Q(active=True) | Q(id__in=keep))}
         bad = [k for k in grades if str(k) not in known]
         if bad:
             raise serializers.ValidationError({'grades': f'Unknown or retired grade: {", ".join(map(str, bad))}.'})
@@ -266,8 +282,9 @@ class DailyEntrySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'date': 'Date cannot be in the future.'})
         if flock and d and d < flock.placement_date:
             raise serializers.ValidationError({'date': f'Date is before the flock was placed ({flock.placement_date}).'})
-        if flock and flock.status != 'ACTIVE' and not self.instance:
-            raise serializers.ValidationError({'flock': 'This flock is closed.'})
+        if flock and flock.status != 'ACTIVE':
+            raise serializers.ValidationError({'flock': 'This flock is closed.' if not self.instance
+                                               else 'This flock is closed — reopen it to change its entries.'})
         self._check_grades(attrs)
         shed = attrs.get('shed', getattr(self.instance, 'shed', None))
         if flock and d:
@@ -288,18 +305,27 @@ class DailyEntrySerializer(serializers.ModelSerializer):
             if (shed and same_day.filter(shed__isnull=True).exists()) or (not shed and same_day.filter(shed__isnull=False).exists()):
                 raise serializers.ValidationError({'date': f'{d} already has an entry made the other way (per flock / per shed).'})
             self._live = sheds.get(shed.id) if shed else flock.live_birds
+            inst = self.instance
+            if inst and inst.flock_id == flock.id and inst.shed_id == (shed.id if shed else None):
+                self._live += (inst.mortality or 0) + (inst.culls or 0)   # this entry's own losses are not yet "gone"
         eggs = attrs.get('eggs', getattr(self.instance, 'eggs', 0)) or 0
         broken = attrs.get('broken', getattr(self.instance, 'broken', 0)) or 0
         if broken > eggs:
             raise serializers.ValidationError({'broken': f'Broken ({broken}) cannot be more than eggs laid ({eggs}).'})
         live = getattr(self, '_live', None)
-        if live is not None and not self.instance:
+        lost_now = (attrs.get('mortality', getattr(self.instance, 'mortality', 0)) or 0) + \
+                   (attrs.get('culls', getattr(self.instance, 'culls', 0)) or 0)
+        if live is not None:
             where = f' in {shed.name}' if shed else ''
-            if eggs > live:
+            inst = self.instance
+            # On a correction only what is being changed is checked — an old day's figures that later
+            # sales or deaths have made look big are not blocked when someone fixes the note.
+            check_eggs = not inst or eggs != inst.eggs
+            check_lost = not inst or lost_now != (inst.mortality or 0) + (inst.culls or 0)
+            if check_eggs and eggs > live:
                 raise serializers.ValidationError({'eggs': f'{eggs} eggs is more than the {live} live birds{where} — a hen lays at most one a day.'})
-            lost = (attrs.get('mortality') or 0) + (attrs.get('culls') or 0)
-            if lost > live:
-                raise serializers.ValidationError({'mortality': f'Mortality + culls ({lost}) cannot exceed live birds ({live}){where}.'})
+            if check_lost and lost_now > live:
+                raise serializers.ValidationError({'mortality': f'Mortality + culls ({lost_now}) cannot exceed live birds ({live}){where}.'})
         return attrs
 
 
@@ -359,24 +385,28 @@ class EggSaleSerializer(serializers.ModelSerializer):
 
 class CollectionSerializer(serializers.ModelSerializer):
     party_name = serializers.CharField(source='party.name', read_only=True)
+    is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
 
     class Meta:
         model = Collection
         fields = ['id', 'party', 'party_name', 'date', 'amount',
-                  'mode', 'note', 'whatsapp_status', 'created_at']
+                  'mode', 'note', 'whatsapp_status', 'is_reversed', 'created_at']
         read_only_fields = ['whatsapp_status']
 
 
 class PaymentSerializer(serializers.ModelSerializer):
     party_name = serializers.CharField(source='party.name', read_only=True)
+    is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
 
     class Meta:
         model = Payment
-        fields = ['id', 'party', 'party_name', 'date', 'amount', 'mode', 'note', 'created_at']
+        fields = ['id', 'party', 'party_name', 'date', 'amount', 'mode', 'note', 'is_reversed', 'created_at']
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
+    is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
+
     class Meta:
         model = Expense
         fields = ['id', 'date', 'account_code', 'amount', 'mode',
-                  'split_across_flocks', 'note', 'created_at']
+                  'split_across_flocks', 'note', 'is_reversed', 'created_at']

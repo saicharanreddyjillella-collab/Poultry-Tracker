@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { todayISO } from '../utils/dates';
 
 const BIZ = { business: 'layer' };
+const blankParty = () => ({ name: '', phone: '', email: '', address: '', state: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO(), credit_limit: '', credit_days: '' });
 const CASH_ACCS = [['CASH', 'Cash'], ['BANK', 'Bank'], ['UPI', 'UPI']];
 
 export default function LayerMasters() {
@@ -23,7 +24,7 @@ export default function LayerMasters() {
   const [showItem, setShowItem] = useState(false);
   const [showParty, setShowParty] = useState(false);
   const [itemForm, setItemForm] = useState({ name: '', base_unit: '', stock_group: '' });
-  const [partyForm, setPartyForm] = useState({ name: '', phone: '', email: '', address: '', state: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO() });
+  const [partyForm, setPartyForm] = useState(blankParty);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -64,13 +65,20 @@ export default function LayerMasters() {
       const ctrl = accRes.data.find(a => a.code === wantCode);
       const payload = { ...partyForm, control_account: ctrl.id, business: 'layer' };
       if (!payload.opening_balance) { delete payload.opening_balance; delete payload.opening_as_of; }
+      // Credit terms are the owner's: sent only by the owner, null when left blank.
+      if (isAdmin) {
+        const lim = String(partyForm.credit_limit ?? '').replace(/,/g, '').trim();
+        const days = String(partyForm.credit_days ?? '').trim();
+        payload.credit_limit = lim === '' ? null : lim;
+        payload.credit_days = days === '' ? null : parseInt(days, 10);
+      } else { delete payload.credit_limit; delete payload.credit_days; }
       if (editPartyId) await accountingAPI.updateParty(editPartyId, payload);
       else await accountingAPI.createParty(payload);
-      setShowParty(false); setEditPartyId(null); setPartyForm({ name: '', phone: '', email: '', address: '', state: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO() }); load();
+      setShowParty(false); setEditPartyId(null); setPartyForm(blankParty()); load();
     } catch (err) { setError(getErrorMessage(err)); }
   };
 
-  const editParty = (p) => { setEditPartyId(p.id); setPartyForm({ name: p.name, phone: p.phone || '', email: p.email || '', address: p.address || '', state: p.state || '', gst_number: p.gst_number || '', pan: p.pan || '', party_type: p.party_type, opening_balance: '', opening_as_of: todayISO() }); setShowParty(true); setError(''); };
+  const editParty = (p) => { setEditPartyId(p.id); setPartyForm({ name: p.name, phone: p.phone || '', email: p.email || '', address: p.address || '', state: p.state || '', gst_number: p.gst_number || '', pan: p.pan || '', party_type: p.party_type, opening_balance: '', opening_as_of: todayISO(), credit_limit: p.credit_limit ?? '', credit_days: p.credit_days ?? '' }); setShowParty(true); setError(''); };
 
   const submitOpening = async (e) => {
     e.preventDefault(); setError(''); setOk('');
@@ -213,7 +221,7 @@ export default function LayerMasters() {
 
       {tab === 'Vendors & Traders' && (
         <>
-          <button className="btn btn-primary" onClick={() => { setEditPartyId(null); setPartyForm({ name: '', phone: '', email: '', address: '', state: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO() }); setShowParty(!showParty); }} style={{ marginBottom: '1rem' }}>+ Party</button>
+          <button className="btn btn-primary" onClick={() => { setEditPartyId(null); setPartyForm(blankParty()); setShowParty(!showParty); }} style={{ marginBottom: '1rem' }}>+ Party</button>
           {showParty && (
             <form onSubmit={submitParty} className="form-card" style={{ maxWidth: 520, marginBottom: '1.5rem' }}>
               <h3>{editPartyId ? "Edit Ledger" : "Add Ledger"}</h3>
@@ -238,6 +246,14 @@ export default function LayerMasters() {
                 <div className="form-group"><label>GST No.</label><input value={partyForm.gst_number} onChange={e => setPartyForm({ ...partyForm, gst_number: e.target.value })} /></div>
                 <div className="form-group"><label>PAN</label><input value={partyForm.pan} onChange={e => setPartyForm({ ...partyForm, pan: e.target.value })} /></div>
               </div>
+              {isAdmin && (
+                <div className="form-row">
+                  <div className="form-group"><label htmlFor="party-credit-limit">Credit limit (₹)</label>
+                    <input id="party-credit-limit" type="text" inputMode="decimal" placeholder="no limit" value={partyForm.credit_limit} onChange={e => setPartyForm({ ...partyForm, credit_limit: e.target.value })} /></div>
+                  <div className="form-group"><label htmlFor="party-credit-days">Credit days</label>
+                    <input id="party-credit-days" type="text" inputMode="numeric" placeholder="none" value={partyForm.credit_days} onChange={e => setPartyForm({ ...partyForm, credit_days: e.target.value })} /></div>
+                </div>
+              )}
               {!editPartyId && (
                 <div className="form-row">
                   <div className="form-group"><label>Opening balance (₹)</label><input type="text" inputMode="decimal" value={partyForm.opening_balance} onChange={e => setPartyForm({ ...partyForm, opening_balance: e.target.value })} placeholder="+owes us / −we owe" /></div>
