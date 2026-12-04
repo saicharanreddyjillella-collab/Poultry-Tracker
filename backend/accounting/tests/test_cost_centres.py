@@ -38,7 +38,7 @@ def test_profit_per_centre_with_children_and_untagged(books):
     post_voucher(date=TODAY, vtype='SALE', narration='manure', business='layer', lines=[
         {'account': 'CASH', 'debit': 800}, {'account': 'MANURESALES', 'credit': 800, 'cost_centre': pen}])
     post_voucher(date=TODAY, vtype='JOURNAL', narration='to shed', business='layer', lines=[
-        {'account': 'FLOCKWIP', 'debit': 300, 'cost_centre': shed}, {'account': 'STOCK', 'credit': 300}])
+        {'account': 'FEEDUSED', 'debit': 300, 'cost_centre': shed}, {'account': 'STOCKUSED', 'credit': 300}])
     post_voucher(date=TODAY, vtype='EXPENSE', narration='misc', business='layer', lines=[
         {'account': 'MISC', 'debit': 50}, {'account': 'CASH', 'credit': 50}])
     v = post_voucher(date=TODAY, vtype='EXPENSE', narration='oops', business='layer', lines=[
@@ -48,7 +48,8 @@ def test_profit_per_centre_with_children_and_untagged(books):
     assert (row(rep, 'Truck')['cost'], row(rep, 'Truck')['profit']) == (Decimal('500'), Decimal('-500'))
     assert row(rep, 'Pen A')['income'] == Decimal('800')
     assert (row(rep, 'Shed 1')['income'], row(rep, 'Shed 1')['cost']) == (Decimal('800'), Decimal('300'))   # its pen too
-    assert rep['untagged'] == {'income': Decimal('0'), 'cost': Decimal('50'), 'profit': Decimal('-50')}
+    # shared row: misc 50 less the 300 offset of stock charged to the shed
+    assert rep['untagged'] == {'income': Decimal('0'), 'cost': Decimal('-250'), 'profit': Decimal('250')}
 
 
 def test_reversal_keeps_the_tag(books):
@@ -113,7 +114,7 @@ def test_history_is_tagged_by_the_migration(layer):
     FlockCost.objects.create(flock=a, date=TODAY, category='LABOUR', amount=300, voucher=v)
     FlockCost.objects.create(flock=b, date=TODAY, category='LABOUR', amount=100, voucher=v)
     w = post_voucher(date=TODAY, vtype='JOURNAL', narration='old feed', business='layer', lines=[
-        {'account': 'FLOCKWIP', 'debit': 250}, {'account': 'FINSTOCK', 'credit': 250}])
+        {'account': 'FLOCKWIP', 'debit': 250}, {'account': 'FINSTOCK', 'credit': 250}], source_module='layer.feedtoflock')
     FlockCost.objects.create(flock=b, date=TODAY, category='FEED', amount=250, voucher=w)
     import_module('layer_farm.migrations.0006_flock_cost_centres').tag_history(django_apps, None)
     assert sorted((e.debit, e.cost_centre.name) for e in Entry.objects.filter(voucher=v, debit__gt=0)) == \

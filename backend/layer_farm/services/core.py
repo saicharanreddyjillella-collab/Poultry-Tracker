@@ -93,8 +93,8 @@ def create_feed_batch(*, date, feed_item, output_kg, inputs, overhead=0,
                       note='', user=None):
     """Mill run: consume raw materials -> produce feed. inputs is a list of
     {item, qty_kg, cost}. Batch cost = sum(input costs) + overhead; feed carries
-    cost_per_kg = total / output. Accounting: Dr Finished Feed Stock / Cr Raw
-    Material Stock (materials) + Cr Milling overhead source."""
+    cost_per_kg = total / output. Only stock moves (no money): overhead entered here should be
+    costs also booked as expenses (power, labour), so the feed in stock carries its share."""
     output_kg = D(output_kg)
     overhead = D(overhead)
     if output_kg <= 0:
@@ -116,17 +116,14 @@ def create_feed_batch(*, date, feed_item, output_kg, inputs, overhead=0,
     cost_per_kg = (total_cost / output_kg).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
 
     with transaction.atomic():
-        # Value moves from raw stock (+ overhead) into finished feed stock.
-        lines = [{'account': _acc('FINSTOCK'), 'debit': total_cost},
-                 {'account': _acc('RAWSTOCK'), 'credit': materials_cost}]
-        if overhead > 0:
-            lines.append({'account': _acc('MILLING'), 'credit': overhead})
-        # If materials_cost is 0 (edge), the credit side still balances via overhead.
+        # Making feed only turns stock into other stock: no money moves. The stock movements carry
+        # the value (materials at cost in, feed at batch cost out), and the books count stock on
+        # hand at average cost. The voucher is a memo, kept so the batch can be dated and undone.
         v = post_voucher(
             date=date, vtype='PRODUCTION',
             narration=f"Feed batch: {output_kg}kg {feed_item.name}",
             business=BUSINESS, source_module='layer.feedbatch', user=user,
-            lines=lines,
+            lines=[], memo=True,
         )
         # Consume each raw material from stock; produce feed into stock.
         for i in inputs:
@@ -202,8 +199,10 @@ def send_feed_to_flock(*, flock, feed_item, date, qty_kg, cost_per_kg=None,
             date=date, vtype='JOURNAL',
             narration=f"Feed to {flock.name}: {qty_kg}kg",
             business=BUSINESS, source_module='layer.feedtoflock', user=user,
-            lines=[{'account': _acc('FLOCKWIP'), 'debit': amount, 'cost_centre': flock_centre(flock)},
-                   {'account': _acc('FINSTOCK'), 'credit': amount}],
+            # The flock is charged for the feed it ate (its cost centre); the offset keeps the
+            # business P&L whole — the feed's cost is already in purchases and the stock count.
+            lines=[{'account': _acc('FEEDUSED'), 'debit': amount, 'cost_centre': flock_centre(flock)},
+                   {'account': _acc('STOCKUSED'), 'credit': amount}],
         )
         record_movement(item=feed_item, mtype='SALE_OUT', qty=qty_kg,
                         unit=feed_item.base_unit, date=date, business=BUSINESS,
@@ -228,8 +227,8 @@ def apply_to_flock(*, flock, kind, date, amount, item=None, qty=0, note='', user
             date=date, vtype='JOURNAL',
             narration=f"{kind} to {flock.name}",
             business=BUSINESS, source_module='layer.application', user=user,
-            lines=[{'account': _acc('FLOCKWIP'), 'debit': amount, 'cost_centre': flock_centre(flock)},
-                   {'account': _acc('STOCK'), 'credit': amount}],
+            lines=[{'account': _acc('MEDUSED'), 'debit': amount, 'cost_centre': flock_centre(flock)},
+                   {'account': _acc('STOCKUSED'), 'credit': amount}],
         )
         if item and D(qty) > 0:
             record_movement(item=item, mtype='SALE_OUT', qty=D(qty),

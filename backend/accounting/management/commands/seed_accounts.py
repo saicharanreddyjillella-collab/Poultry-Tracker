@@ -31,6 +31,10 @@ DEFAULT_ACCOUNTS = [
     ('PREMIXPUR', 'Premix Purchases', 'EXPENSE', False, 'layer'),
     ('MEDPUR', 'Medicine Purchases', 'EXPENSE', False, 'layer'),
     ('VACCINEPUR', 'Vaccine Purchases', 'EXPENSE', False, 'layer'),
+    # Stock a flock used, charged to it (tagged to its cost centre) against one offset line.
+    ('FEEDUSED', 'Feed used by flocks', 'EXPENSE', False, 'layer'),
+    ('MEDUSED', 'Medicine, vaccine and premix used by flocks', 'EXPENSE', False, 'layer'),
+    ('STOCKUSED', 'Stock charged to flocks (offset)', 'EXPENSE', False, 'layer'),
 
     ('PURCHASES', 'Purchases', 'EXPENSE', False, 'chicken_center'),
     ('RAWPUR', 'Raw Material Purchases', 'EXPENSE', False, 'feeds'),
@@ -53,6 +57,14 @@ DEFAULT_ACCOUNTS = [
 ]
 
 
+COGS = {'PURCHASES', 'RAWPUR', 'PREMIXPUR', 'MEDPUR', 'VACCINEPUR', 'CHICKPUR'}
+FLOCK_CHARGES = {'FEEDUSED', 'MEDUSED', 'STOCKUSED'}
+
+
+def pnl_group(code):
+    return 'COGS' if code in COGS else 'FLOCK' if code in FLOCK_CHARGES else 'OPEX'
+
+
 class Command(BaseCommand):
     help = 'Seed default chart of accounts'
 
@@ -61,7 +73,7 @@ class Command(BaseCommand):
         for code, name, atype, ctrl, biz in DEFAULT_ACCOUNTS:
             _, created = Account.objects.get_or_create(
                 code=code,
-                defaults={'name': name, 'type': atype,
+                defaults={'name': name, 'type': atype, 'pnl_group': pnl_group(code),
                           'is_party_control': ctrl, 'business': biz})
             n += 1 if created else 0
         self.stdout.write(self.style.SUCCESS(

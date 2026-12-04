@@ -32,7 +32,7 @@ def _check_not_locked(business, vdate):
 
 @transaction.atomic
 def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
-                 source_module='', source_ref='', user=None):
+                 source_module='', source_ref='', user=None, memo=False):
     """
     Post a balanced voucher.
 
@@ -41,9 +41,12 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
          'cost_centre': CostCentre|None}
       Exactly one of debit/credit non-zero per line. Sum(debit)==sum(credit).
 
+    memo=True: a voucher with no money lines, for an event that moves only stock (e.g. raw
+    materials made into feed) — it still gets a date, a book-lock check and can be reversed.
+
     Returns the created Voucher.
     """
-    if not lines:
+    if not lines and not memo:
         raise ValidationError("A voucher needs at least one line.")
 
     _check_not_locked(business, date)

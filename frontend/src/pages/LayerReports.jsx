@@ -54,70 +54,44 @@ export default function LayerReports() {
 
       {loading ? <p className="muted">Loading…</p> : !data ? <Panel label="Report"><p className="panel-body muted">No data.</p></Panel> : (
         <>
-          {tab === 'P&L' && (
-            <div className="bill-a4" style={{ maxWidth: 640 }}>
-              <h3 className="bill-section-title">Income</h3>
-              <table className="bill-t"><tbody>
-                {data.income_lines?.length ? data.income_lines.map((r, i) => <tr key={i}><td>{r.name}</td><td>₹{fmt(r.amount)}</td></tr>) : <tr><td>No income</td><td>₹0.00</td></tr>}
-                <tr className="bill-t-total"><td>Total Income</td><td>₹{fmt(data.income)}</td></tr>
-              </tbody></table>
-              <h3 className="bill-section-title" style={{ marginTop: '1rem' }}>Expenses</h3>
-              <table className="bill-t"><tbody>
-                {data.expense_lines?.length ? data.expense_lines.map((r, i) => <tr key={i}><td>{r.name}</td><td>₹{fmt(r.amount)}</td></tr>) : <tr><td>No expenses</td><td>₹0.00</td></tr>}
-                <tr className="bill-t-total"><td>Total Expenses</td><td>₹{fmt(data.expense)}</td></tr>
-              </tbody></table>
-              <div className="bill-final-compact" style={{ marginTop: '1rem' }}>
-                <div className="bill-final-line bill-final-net"><span>Net Profit</span><span className={data.profit >= 0 ? '' : 'text-danger'}>₹{fmt(data.profit)}</span></div>
-              </div>
-            </div>
-          )}
+          {tab === 'P&L' && (() => {
+            const pct = (n) => (Number(data.revenue) ? ` (${(Number(n) / Number(data.revenue) * 100).toFixed(1)}%)` : '');
+            const line = (r, i, sign = '') => <tr key={i}><td>{sign}{r.name}</td><td>₹{fmt(r.amount)}</td></tr>;
+            return (
+              <div className="bill-a4 pnl" style={{ maxWidth: 640 }} aria-label="Profit and loss">
+                <h3 className="bill-section-title">Revenue</h3>
+                <table className="bill-t"><tbody>
+                  {data.revenue_lines?.length ? data.revenue_lines.map((r, i) => line(r, i)) : <tr><td>No sales</td><td>₹0.00</td></tr>}
+                  <tr className="bill-t-total"><td>Revenue</td><td>₹{fmt(data.revenue)}</td></tr>
+                </tbody></table>
 
-          {tab === 'Balance Sheet' && (
-            <div className="bill-a4" style={{ maxWidth: 640 }}>
-              <div className="bill-two-col">
-                <div>
-                  <h3 className="bill-section-title">Assets</h3>
-                  <table className="bill-t"><tbody>
-                    {data.assets?.map((r, i) => <tr key={i}><td>{r.name}</td><td>₹{fmt(r.amount)}</td></tr>)}
-                    <tr className="bill-t-total"><td>Total Assets</td><td>₹{fmt(data.total_assets)}</td></tr>
-                  </tbody></table>
+                <h3 className="bill-section-title" style={{ marginTop: '1rem' }}>Cost of goods sold</h3>
+                <table className="bill-t"><tbody>
+                  <tr><td>Opening stock</td><td>₹{fmt(data.opening_stock)}</td></tr>
+                  {data.purchase_lines?.map((r, i) => line(r, i, '+ '))}
+                  <tr><td>− Closing stock (at average cost)</td><td>₹{fmt(data.closing_stock)}</td></tr>
+                  <tr className="bill-t-total"><td>Cost of goods sold</td><td>₹{fmt(data.cogs)}</td></tr>
+                </tbody></table>
+                <div className="bill-final-compact" style={{ marginTop: '0.5rem' }}>
+                  <div className="bill-final-line"><span><strong>Gross profit</strong> = revenue − cost of goods sold</span>
+                    <span className={Number(data.gross_profit) >= 0 ? '' : 'text-danger'}>₹{fmt(data.gross_profit)}{pct(data.gross_profit)}</span></div>
                 </div>
-                <div>
-                  <h3 className="bill-section-title">Liabilities</h3>
-                  <table className="bill-t"><tbody>
-                    {data.liabilities?.length ? data.liabilities.map((r, i) => <tr key={i}><td>{r.name}</td><td>₹{fmt(r.amount)}</td></tr>) : <tr><td>None</td><td>₹0.00</td></tr>}
-                    <tr className="bill-t-total"><td>Total Liabilities</td><td>₹{fmt(data.total_liabilities)}</td></tr>
-                  </tbody></table>
-                  <h3 className="bill-section-title" style={{ marginTop: '0.75rem' }}>Equity</h3>
-                  <table className="bill-t"><tbody>
-                    {data.equity?.map((r, i) => <tr key={i}><td>{r.name}</td><td>₹{fmt(r.amount)}</td></tr>)}
-                    <tr className="bill-t-total"><td>Total Equity</td><td>₹{fmt(data.total_equity)}</td></tr>
-                  </tbody></table>
-                </div>
-              </div>
-              <div className="bill-final-compact" style={{ marginTop: '1rem' }}>
-                <div className="bill-final-line"><span>Total Assets</span><span>₹{fmt(data.total_assets)}</span></div>
-                <div className="bill-final-line"><span>Liabilities + Equity</span><span>₹{fmt(data.total_liab_equity)}</span></div>
-                <p className="farm-meta" style={{ marginTop: '0.5rem' }}>{data.balanced ? '✓ Balanced' : '⚠️ Not balanced'}</p>
-              </div>
-            </div>
-          )}
 
-          {tab === 'Cash Book' && Object.entries(data).map(([code, cb]) => (
-            <Panel key={code} title={cb.account}>
-              <div className="panel-body">
-                <div className="stats-grid tiles">
-                  <StatTile label="Opening" value={`₹${fmt(cb.opening)}`} />
-                  <StatTile label="Received" value={`₹${fmt(cb.receipts)}`} tone="ok" />
-                  <StatTile label="Paid" value={`₹${fmt(cb.payments)}`} />
-                  <StatTile label="Closing" value={`₹${fmt(cb.closing)}`} />
+                <h3 className="bill-section-title" style={{ marginTop: '1rem' }}>Operating expenses</h3>
+                <table className="bill-t"><tbody>
+                  {data.opex_lines?.length ? data.opex_lines.map((r, i) => line(r, i)) : <tr><td>None</td><td>₹0.00</td></tr>}
+                  <tr className="bill-t-total"><td>Operating expenses</td><td>₹{fmt(data.operating_expenses)}</td></tr>
+                </tbody></table>
+                <div className="bill-final-compact" style={{ marginTop: '1rem' }}>
+                  <div className="bill-final-line bill-final-net"><span>Net profit = gross profit − operating expenses</span>
+                    <span className={Number(data.net_profit) >= 0 ? '' : 'text-danger'}>₹{fmt(data.net_profit)}{pct(data.net_profit)}</span></div>
                 </div>
               </div>
-            </Panel>
-          ))}
+            );
+          })()}
 
           {tab === 'By flock' && (
-            <Panel title="Profit by flock and cost centre" actions={<span className="muted small">costs include feed, medicine and chicks put into the flock</span>}>
+            <Panel title="Profit by flock and cost centre" actions={<span className="muted small">profit = egg sales − (chicks + feed and medicine used + its share of expenses)</span>}>
               <div className="table-wrapper">
                 <table className="data-table cards-on-phone" aria-label="By cost centre">
                   <thead><tr><th>Centre</th><th className="r">Income</th><th className="r">Costs</th><th className="r">Profit</th></tr></thead>
@@ -132,13 +106,15 @@ export default function LayerReports() {
                     ))}
                     {data.untagged && (Number(data.untagged.income) || Number(data.untagged.cost)) ? (
                       <tr className="muted">
-                        <td className="cell-main"><span className="cell-title">Not tagged to a centre</span> <span className="muted small">purchases into stock, shared costs</span></td>
+                        <td className="cell-main"><span className="cell-title">Shared</span> <span className="muted small">costs not charged to a flock, stock differences</span></td>
                         <td data-label="Income" className="r num">₹{fmt(data.untagged.income)}</td>
                         <td data-label="Costs" className="r num">₹{fmt(data.untagged.cost)}</td>
                         <td data-label="Profit" className="r num">₹{fmt(data.untagged.profit)}</td>
                       </tr>
                     ) : null}
                   </tbody>
+                  <tfoot><tr className="row-total"><td>Net profit</td><td /><td />
+                    <td className="r num">₹{fmt((data.rows || []).reduce((t, r) => t + Number(r.profit), Number(data.untagged?.profit || 0)))}</td></tr></tfoot>
                 </table>
               </div>
             </Panel>

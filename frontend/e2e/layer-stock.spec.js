@@ -46,8 +46,14 @@ test('the manager counts the stock; the shortfall is valued and flagged', async 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stock');
 });
 
-test('closing stock shows in the P&L', async ({ page }) => {
+test('the P&L: revenue − cost of goods sold = gross profit; − expenses = net profit', async ({ page }) => {
   await loginAs(page, 'admin', '/layer/reports');
-  await expect(page.locator('.bill-a4')).toContainText('Closing stock (at average cost)');
-  await expect(page.locator('.bill-a4 tr').filter({ hasText: 'Closing stock' })).toContainText('₹2,040.00');
+  const pnl = page.getByLabel('Profit and loss');
+  await expect(pnl.locator('tr').filter({ hasText: 'Closing stock' })).toContainText('₹2,040.00');
+  await expect(pnl.locator('tr').filter({ hasText: 'Medicine Purchases' })).toContainText('₹2,400.00');
+  // 0 opening + 2,400 bought − 2,040 still in the store = 360 used (the 3 kg short in the count)
+  await expect(pnl.locator('tr.bill-t-total').filter({ hasText: 'Cost of goods sold' })).toContainText('₹360.00');
+  await expect(pnl.locator('.bill-final-line').first()).toContainText('Gross profit');
+  await expect(pnl.locator('.bill-final-line').first()).toContainText('₹-360.00');
+  await expect(pnl.locator('.bill-final-net')).toContainText('₹-360.00');
 });

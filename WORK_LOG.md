@@ -1385,3 +1385,23 @@ settings admin-only; plant user = feed only.
   past counts); Reports P&L shows opening/closing stock.
 - API: /api/inventory/stock-value/, /api/inventory/counts/ (GET, POST).
 - Tests: inventory/tests/test_valuation.py (9); e2e layer-stock.spec (3).
+
+### Gap fix 1 — Layer stock booking; P&L the standard way  ✅ DONE
+- The P&L now reads: Revenue − Cost of goods sold (opening stock + purchases −
+  closing stock) = Gross profit − Operating expenses = Net profit, with
+  margins. Accounts carry a P&L group (cost of goods sold, operating,
+  charged-to-flocks); purchases of feed inputs, medicine, vaccine, premix and
+  chicks are cost of goods sold. The older keys stay for Chicken Center.
+- Layer no longer credits stock accounts nothing ever filled (Raw Material,
+  Finished Feed, Stock in Hand) or holds flock cost as an asset (Flock Cost
+  WIP): a feed batch moves only stock (memo voucher); feed and medicine a flock
+  uses are charged to it ("… used by flocks", tagged to the flock) against one
+  offset line, so the business P&L is untouched and the flock's profit uses the
+  same formula (egg sales − chicks − feed and medicine used − its share of
+  expenses). The balance sheet shows stock on hand once, at average cost.
+- Profit by flock: a "Shared" row takes costs not charged to a flock and the
+  stock change, so the rows add up to the P&L's net profit (tested).
+- History re-booked by migration (same dates, amounts and flock tags).
+- Chicken Center's shrinkage still credits Stock in Hand — left for Phase 4,
+  when it moves to the same method.
+- Tests: accounting/tests/test_pnl.py (4); e2e layer-stock P&L check.
