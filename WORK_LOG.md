@@ -1341,3 +1341,25 @@ settings admin-only; plant user = feed only.
   each egg sale and purchase to its invoice.
 - API: /api/invoicing/invoices/ (list, create), <id>/send/, <id>/cancel/ (owner).
 - Tests: invoicing/tests/test_invoices.py (11); e2e layer-invoices.spec (2).
+
+### Layer Phase 2 · C12 — Cost centres (shared core)  ✅ DONE
+- accounting.CostCentre (flock, shed, batch, vehicle, other; parent for
+  roll-up; linked to an app record by source_module/source_ref). Any voucher
+  line can carry one (post_voucher lines take 'cost_centre'; reversals keep it);
+  invoice lines too.
+- Profit per centre: income on income accounts, costs on expense accounts plus
+  asset accounts tagged to it (a flock's cost-to-date held as Flock Cost WIP);
+  children roll into parents; untagged shown as one row. Reversed vouchers out.
+- Layer: every flock is a cost centre (made, renamed and closed with it). Egg
+  sales, chicks, feed, medicine and expenses are tagged; an expense split across
+  flocks becomes one line per flock. A migration tags existing history the same
+  way (split expenses split into per-flock lines, same voucher and total).
+  The flock's own cost lines and its centre agree (tested).
+- Screens: Reports → "By flock" (income, costs, profit per centre); Settings →
+  Other cost centres (owner adds a tractor, a shed…); the other-sale/bill form
+  picks a flock or centre.
+- API: /api/accounting/cost-centres/ (owner changes), reports/cost-centres/.
+- Bugs found: Reports kept the answer of whichever tab's request finished last,
+  so switching tabs quickly could show the wrong report. Only the latest
+  request fills the page now.
+- Tests: accounting/tests/test_cost_centres.py (6); e2e layer-cost-centres.spec (2).

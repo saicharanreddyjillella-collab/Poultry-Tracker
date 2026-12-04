@@ -4,8 +4,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from datetime import date
 
-from .models import Account, Party, Voucher
-from .serializers import AccountSerializer, PartySerializer, VoucherSerializer
+from .models import Account, CostCentre, Party, Voucher
+from .serializers import AccountSerializer, CostCentreSerializer, PartySerializer, VoucherSerializer
 from .services import party_ledger, account_ledger, trial_balance, profit_and_loss, pnl_detailed, cash_book, balance_sheet
 
 
@@ -86,6 +86,38 @@ class PartyViewSet(viewsets.ModelViewSet):
                               reminder=bool(request.data.get('reminder')))
         res = wa.send_whatsapp(party.phone, text) if party.phone else {'status': 'no_phone'}
         return Response({'status': res['status'], 'text': text, 'phone': party.phone})
+
+
+class CostCentreViewSet(viewsets.ModelViewSet):
+    """Cost centres (C12) — ?business=. Apps make their own (a Layer flock is one); others are
+    added by hand (a vehicle, a shed). Only the owner adds or changes them."""
+    queryset = CostCentre.objects.all()
+    serializer_class = CostCentreSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return _filter_business(super().get_queryset(), self.request)
+
+    def _owner(self):
+        from rest_framework.exceptions import PermissionDenied
+        from core.app_access import is_owner
+        if not is_owner(self.request.user):
+            raise PermissionDenied('Only the owner sets up cost centres.')
+
+    def perform_create(self, serializer):
+        self._owner()
+        serializer.save()
+
+    def perform_update(self, serializer):
+        self._owner()
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        self._owner()
+        if instance.entries.exists() or instance.source_module:
+            raise DRFValidationError({'detail': f'{instance.name} has money tagged to it — mark it not in use instead.'})
+        instance.delete()
 
 
 class VoucherViewSet(viewsets.ReadOnlyModelViewSet):
@@ -186,6 +218,19 @@ def ageing_view(request):
         return Response({'detail': 'business and side (receivable or payable) are needed.'}, status=400)
     as_of = request.query_params.get('as_of')
     return Response(ageing(biz, side, date.fromisoformat(as_of) if as_of else None))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def cost_centre_view(request):
+    """Profit per cost centre: ?business=&from=&to=."""
+    from .services.ledger import cost_centre_report
+    biz = request.query_params.get('business')
+    if not biz:
+        return Response({'detail': 'business is needed.'}, status=400)
+    df, dt = request.query_params.get('from'), request.query_params.get('to')
+    return Response(cost_centre_report(biz, date.fromisoformat(df) if df else None,
+                                       date.fromisoformat(dt) if dt else None))
 
 
 # ─── BOOK LOCK (day-close) ───

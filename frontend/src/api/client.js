@@ -265,6 +265,10 @@ export const accountingAPI = {
   openItems: (id, side = 'receivable') => API.get(`/accounting/parties/${id}/open-items/`, { params: { side } }),
   sendStatement: (id, reminder = false) => API.post(`/accounting/parties/${id}/statement/`, { reminder }),
   patchParty: (id, data) => API.patch(`/accounting/parties/${id}/`, data),
+  costCentres: (params) => API.get('/accounting/cost-centres/', { params }),
+  createCostCentre: (data) => API.post('/accounting/cost-centres/', data),
+  updateCostCentre: (id, data) => API.patch(`/accounting/cost-centres/${id}/`, data),
+  costCentreReport: (params) => API.get('/accounting/reports/cost-centres/', { params }),
   bookLock: (params) => API.get('/accounting/book-lock/', { params }),
   setBookLock: (data) => API.post('/accounting/book-lock/', data),
 };

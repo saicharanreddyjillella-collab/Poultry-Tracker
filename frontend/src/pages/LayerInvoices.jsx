@@ -25,8 +25,9 @@ export default function LayerInvoices() {
   const [status, setStatus] = useState('');
   const [got, setGot] = useState({ key: '', rows: null });
   const [parties, setParties] = useState([]);
+  const [centres, setCentres] = useState([]);
   const [show, setShow] = useState(false);
-  const [form, setForm] = useState({ party: '', date: todayISO(), ref_no: '', note: '', lines: [blankLine('SALE')] });
+  const [form, setForm] = useState({ party: '', date: todayISO(), ref_no: '', note: '', cost_centre: '', lines: [blankLine('SALE')] });
   const [overLimit, setOverLimit] = useState(false);
   const [error, setError] = useState('');
   const ticket = useRef(0);
@@ -40,12 +41,15 @@ export default function LayerInvoices() {
       .catch(e => { if (t === ticket.current) { setError(getErrorMessage(e)); setGot({ key: k, rows: [] }); } });
   };
   useEffect(load, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { accountingAPI.parties({ business: BIZ }).then(r => setParties(r.data)).catch(() => {}); }, []);
+  useEffect(() => {
+    accountingAPI.parties({ business: BIZ }).then(r => setParties(r.data)).catch(() => {});
+    accountingAPI.costCentres({ business: BIZ }).then(r => setCentres(r.data.filter(c => c.active))).catch(() => {});
+  }, []);
   const rows = got.key === key ? got.rows : null;
 
   const startForm = () => {
     setShow(true); setError(''); setOverLimit(false);
-    setForm({ party: '', date: todayISO(), ref_no: '', note: '', lines: [blankLine(kind)] });
+    setForm({ party: '', date: todayISO(), ref_no: '', note: '', cost_centre: '', lines: [blankLine(kind)] });
   };
   const setLine = (i, k, v) => setForm(f => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) }));
   const total = form.lines.reduce((t, l) => t + lineAmount(l), 0);
@@ -56,6 +60,7 @@ export default function LayerInvoices() {
     try {
       const r = await invoicingAPI.create({
         kind, business: BIZ, party: form.party, date: form.date, ref_no: form.ref_no, note: form.note,
+        cost_centre: form.cost_centre || null,
         lines: form.lines.filter(l => l.description || l.qty).map(l => ({ ...l, discount: l.discount || 0 })),
         ...(overLimit ? { allow_over_limit: true } : {}),
       });
@@ -100,6 +105,11 @@ export default function LayerInvoices() {
                 </select></div>
               <div className="form-group"><label htmlFor="inv-date">Date *</label>
                 <input id="inv-date" type="date" value={form.date} max={todayISO()} required onChange={e => setForm({ ...form, date: e.target.value })} /></div>
+              <div className="form-group"><label htmlFor="inv-cc">Flock / cost centre</label>
+                <select id="inv-cc" value={form.cost_centre} onChange={e => setForm({ ...form, cost_centre: e.target.value })}>
+                  <option value="">None (shared)</option>
+                  {centres.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select></div>
               {kind === 'BILL' && <div className="form-group"><label htmlFor="inv-ref">Supplier's bill no.</label>
                 <input id="inv-ref" value={form.ref_no} onChange={e => setForm({ ...form, ref_no: e.target.value })} /></div>}
             </div>

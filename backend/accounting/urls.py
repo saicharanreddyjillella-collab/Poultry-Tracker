@@ -6,6 +6,7 @@ router = DefaultRouter()
 router.register('accounts', views.AccountViewSet)
 router.register('parties', views.PartyViewSet)
 router.register('vouchers', views.VoucherViewSet)
+router.register('cost-centres', views.CostCentreViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),
@@ -17,5 +18,6 @@ urlpatterns = [
     path('reports/balance-sheet/', views.balance_sheet_view),
     path('reports/outstanding/', views.outstanding_view),
     path('reports/ageing/', views.ageing_view),
+    path('reports/cost-centres/', views.cost_centre_view),
     path('book-lock/', views.book_lock),
 ]

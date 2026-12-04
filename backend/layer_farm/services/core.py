@@ -9,7 +9,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import Sum as models_Sum
 from django.core.exceptions import ValidationError
-from accounting.models import Account, Party
+from accounting.models import Account, CostCentre, Party
 from accounting.services import post_voucher, reverse_voucher, allocate, check_credit
 from inventory.models import Item
 from inventory.services import record_movement, reverse_movements_for_voucher
@@ -30,6 +30,12 @@ def D(v):
 
 def _acc(code):
     return Account.objects.get(code=code)
+
+
+def flock_centre(flock):
+    """The flock's cost centre (C12): its income and costs are tagged to it."""
+    return CostCentre.for_record(source_module='layer.flock', source_ref=flock.id, name=flock.name,
+                                 kind='FLOCK', business=BUSINESS)
 
 
 def _charge_flock(flock, date, category, amount, note='', voucher=None):
@@ -68,7 +74,8 @@ def create_purchase(*, vendor, kind, date, qty, rate, item=None, unit=None,
                     'item': item, 'unit': unit or (item.base_unit if item else None),
                     'unit_label': '' if item else ('birds' if kind == 'CHICK' else ''),
                     'qty': qty, 'rate': rate, 'account': _PUR_ACCOUNT[kind],
-                    'stock': kind in _PUR_STOCK_IN}])
+                    'stock': kind in _PUR_STOCK_IN,
+                    'cost_centre': flock_centre(flock) if flock else None}])
         v, amount = inv.voucher, inv.total
         if kind == 'CHICK':
             _charge_flock(flock, date, 'CHICK', amount,
@@ -195,7 +202,7 @@ def send_feed_to_flock(*, flock, feed_item, date, qty_kg, cost_per_kg=None,
             date=date, vtype='JOURNAL',
             narration=f"Feed to {flock.name}: {qty_kg}kg",
             business=BUSINESS, source_module='layer.feedtoflock', user=user,
-            lines=[{'account': _acc('FLOCKWIP'), 'debit': amount},
+            lines=[{'account': _acc('FLOCKWIP'), 'debit': amount, 'cost_centre': flock_centre(flock)},
                    {'account': _acc('FINSTOCK'), 'credit': amount}],
         )
         record_movement(item=feed_item, mtype='SALE_OUT', qty=qty_kg,
@@ -221,7 +228,7 @@ def apply_to_flock(*, flock, kind, date, amount, item=None, qty=0, note='', user
             date=date, vtype='JOURNAL',
             narration=f"{kind} to {flock.name}",
             business=BUSINESS, source_module='layer.application', user=user,
-            lines=[{'account': _acc('FLOCKWIP'), 'debit': amount},
+            lines=[{'account': _acc('FLOCKWIP'), 'debit': amount, 'cost_centre': flock_centre(flock)},
                    {'account': _acc('STOCK'), 'credit': amount}],
         )
         if item and D(qty) > 0:
@@ -249,30 +256,36 @@ def create_expense(*, date, account_code, amount, mode='CASH',
         raise ValidationError(f"{account_code} is not an expense account.")
     mode_acc = {'CASH': 'CASH', 'UPI': 'UPI', 'BANK': 'BANK'}[mode]
 
+    # Who carries the expense: one flock, or active flocks by their share of live birds.
+    shares = []
+    if flock:
+        shares = [(flock, amount)]
+    elif split_across_flocks:
+        active = list(LayerFlock.objects.filter(status='ACTIVE'))
+        total_birds = sum(f.live_birds for f in active) or 0
+        if active and total_birds > 0:
+            allocated = Decimal('0')
+            for i, f in enumerate(active):
+                if i == len(active) - 1:
+                    share = amount - allocated  # last gets remainder
+                else:
+                    share = (amount * D(f.live_birds) / D(total_birds)).quantize(Decimal('0.01'))
+                    allocated += share
+                if share > 0:
+                    shares.append((f, share))
+    category = 'LABOUR' if account_code == 'LABOUR' else 'OVERHEAD'
+
     with transaction.atomic():
+        # One expense line per flock it is charged to, tagged to that flock's cost centre (C12).
+        debit_lines = ([{'account': exp, 'debit': amt, 'cost_centre': flock_centre(f)} for f, amt in shares]
+                       or [{'account': exp, 'debit': amount}])
         v = post_voucher(
             date=date, vtype='EXPENSE', narration=note or exp.name,
             business=BUSINESS, source_module='layer.expense', user=user,
-            lines=[{'account': exp, 'debit': amount},
-                   {'account': _acc(mode_acc), 'credit': amount}],
+            lines=debit_lines + [{'account': _acc(mode_acc), 'credit': amount}],
         )
-        category = 'LABOUR' if account_code == 'LABOUR' else 'OVERHEAD'
-        if flock:
-            _charge_flock(flock, date, category, amount, note=note, voucher=v)
-        elif split_across_flocks:
-            active = list(LayerFlock.objects.filter(status='ACTIVE'))
-            total_birds = sum(f.live_birds for f in active) or 0
-            if active and total_birds > 0:
-                allocated = Decimal('0')
-                for i, f in enumerate(active):
-                    if i == len(active) - 1:
-                        share = amount - allocated  # last gets remainder
-                    else:
-                        share = (amount * D(f.live_birds) / D(total_birds)).quantize(Decimal('0.01'))
-                        allocated += share
-                    if share > 0:
-                        _charge_flock(f, date, category, share,
-                                      note=f"{note} (split)", voucher=v)
+        for f, amt in shares:
+            _charge_flock(f, date, category, amt, note=note if flock else f"{note} (split)", voucher=v)
         return Expense.objects.create(
             date=date, account_code=account_code, amount=amount, mode=mode,
             split_across_flocks=split_across_flocks, note=note, voucher=v,
@@ -308,7 +321,8 @@ def create_egg_sale(*, party, flock, date, trays, rate_per_tray, note='', user=N
             source_module='layer.eggsale', allow_over_limit=allow_over_limit,
             narration=f"Egg sale to {party.name}: {trays} trays" + (f" {grade.name}" if grade else ""),
             lines=[{'description': f"Eggs{' — ' + grade.name if grade else ''} ({flock.name})",
-                    'qty': trays, 'unit_label': 'trays', 'rate': rate, 'account': 'EGGSALES'}])
+                    'qty': trays, 'unit_label': 'trays', 'rate': rate, 'account': 'EGGSALES',
+                    'cost_centre': flock_centre(flock)}])
         sale = EggSale.objects.create(
             party=party, flock=flock, grade=grade, date=date, trays=trays,
             rate_per_tray=rate, amount=inv.total, note=note, voucher=inv.voucher, invoice=inv,

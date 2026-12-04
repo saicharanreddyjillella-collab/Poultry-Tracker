@@ -248,3 +248,48 @@ def balance_sheet(upto=None, business=None):
         'total_liab_equity': total_liab + total_equity,
         'balanced': total_assets == (total_liab + total_equity),
     }
+
+
+def cost_centre_report(business, date_from=None, date_to=None):
+    """Profit per cost centre (C12). Income = credits less debits on income accounts tagged to the
+    centre; costs = debits less credits on expense accounts tagged to it, plus asset accounts tagged
+    to it (costs held as an asset, e.g. a layer flock's cost-to-date). A centre's figures include
+    its children's. Untagged income and expense show as one 'Not tagged' row."""
+    from ..models import CostCentre
+    qs = Entry.objects.filter(voucher__business=business, voucher__is_reversed=False,
+                              voucher__reverses__isnull=True)
+    if date_from:
+        qs = qs.filter(voucher__date__gte=date_from)
+    if date_to:
+        qs = qs.filter(voucher__date__lte=date_to)
+    sums = {}
+    for r in qs.values('cost_centre_id', 'account__type').annotate(d=Sum('debit'), c=Sum('credit')):
+        inc, cost = sums.setdefault(r['cost_centre_id'], [Decimal('0'), Decimal('0')])
+        d, c = r['d'] or Decimal('0'), r['c'] or Decimal('0')
+        if r['account__type'] == 'INCOME':
+            sums[r['cost_centre_id']][0] += c - d
+        elif r['account__type'] == 'EXPENSE' or (r['account__type'] == 'ASSET' and r['cost_centre_id']):
+            sums[r['cost_centre_id']][1] += d - c
+    centres = list(CostCentre.objects.filter(business=business))
+    kids = {}
+    for c in centres:
+        kids.setdefault(c.parent_id, []).append(c)
+
+    def total(c):
+        inc, cost = sums.get(c.id, [Decimal('0'), Decimal('0')])
+        for k in kids.get(c.id, []):
+            ki, kc = total(k)
+            inc, cost = inc + ki, cost + kc
+        return inc, cost
+
+    rows = []
+    for c in centres:
+        inc, cost = total(c)
+        if inc or cost or c.active:
+            rows.append({'id': c.id, 'name': c.name, 'kind': c.kind, 'parent': c.parent_id, 'active': c.active,
+                         'source_module': c.source_module, 'source_ref': c.source_ref,
+                         'income': inc, 'cost': cost, 'profit': inc - cost})
+    inc, cost = sums.get(None, [Decimal('0'), Decimal('0')])
+    untagged = {'income': inc, 'cost': cost, 'profit': inc - cost}
+    rows.sort(key=lambda r: (not r['active'], r['name']))
+    return {'rows': rows, 'untagged': untagged}
