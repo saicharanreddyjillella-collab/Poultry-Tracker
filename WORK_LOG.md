@@ -1519,3 +1519,7 @@ Money and stock:
 - Known limit: overdue days use the party's current credit days, not the invoice's own due date.
 Tests: accounting/tests/test_access_and_money_fixes.py, inventory/invoicing additions (17, each failing on the
 old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
+
+### Decision: L12 feed phases parked
+- Owner: feed formulas change too often for phases to be worth tracking. Parked like L9; if ever built, an admin
+  switch, off by default. Feed batches already record their ingredients and cost per kg.

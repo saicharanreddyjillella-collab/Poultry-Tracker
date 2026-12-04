@@ -91,6 +91,6 @@ business total doesn't change; feed batches only move stock.
 
 ## Not built yet
 
-Feed phases (L12), vaccination schedule and treatments, body weight, shed environment, the owner's
-daily WhatsApp summary, GST, bank reconciliation. Daily NECC egg rate (L9) is parked — if ever built,
-it will be an admin switch, off by default.
+Vaccination schedule and treatments, body weight, shed environment, the owner's daily WhatsApp
+summary, GST, bank reconciliation. Parked: daily NECC egg rate (L9) and feed phases (L12, formulas
+change too often to be worth it) — if either is ever built, it will be an admin switch, off by default.

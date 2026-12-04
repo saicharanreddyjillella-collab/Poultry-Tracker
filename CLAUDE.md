@@ -74,7 +74,8 @@ code). Ask for an Opus review (`/model opus`) of anything touching the books bef
 - Edits older than the edit window (default 3 days) need a reason and the owner's approval.
 - Layer tracks by flock; a flock's age counts its age at placement (point-of-lay birds).
 - Dates are the farm's day (`timezone.localdate()`, IST), never the server's UTC date.
-- L9 (daily NECC egg rate) is parked; if ever built, it's an admin switch, off by default.
+- L9 (daily NECC egg rate) and L12 (feed phases) are parked — formulas change too often for L12 to
+  pay off; if either is ever built, it's an admin switch, off by default.
 
 ## Code conventions
 
