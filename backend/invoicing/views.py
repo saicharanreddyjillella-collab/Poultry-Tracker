@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from accounting.models import Party
+from accounting.models import CostCentre, Party
 from core.app_access import is_owner
 from inventory.models import Item, Unit
 
@@ -55,12 +55,14 @@ class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
                     ln['item'] = Item.objects.get(id=ln['item'])
                 if ln.get('unit'):
                     ln['unit'] = Unit.objects.get(id=ln['unit'])
+                cc = ln.get('cost_centre') or d.get('cost_centre')
+                ln['cost_centre'] = CostCentre.objects.get(id=cc, business=d.get('business')) if cc else None
                 lines.append(ln)
             inv = create_invoice(kind=d.get('kind'), business=d.get('business'), party=party, date=d.get('date'),
                                  lines=lines, user=request.user, ref_no=d.get('ref_no', ''), note=d.get('note', ''),
                                  allow_over_limit=bool(d.get('allow_over_limit')) and is_owner(request.user))
-        except (Party.DoesNotExist, Item.DoesNotExist, Unit.DoesNotExist):
-            return Response({'error': 'Unknown party, item or unit.'}, status=400)
+        except (Party.DoesNotExist, Item.DoesNotExist, Unit.DoesNotExist, CostCentre.DoesNotExist):
+            return Response({'error': 'Unknown party, item, unit or cost centre.'}, status=400)
         except ValidationError as e:
             return _err(e)
         return Response(InvoiceSerializer(inv).data, status=201)

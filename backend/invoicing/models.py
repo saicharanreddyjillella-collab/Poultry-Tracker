@@ -9,7 +9,7 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.db import models
 
-from accounting.models import Account, BUSINESS_CHOICES, Party, Voucher
+from accounting.models import Account, BUSINESS_CHOICES, CostCentre, Party, Voucher
 from inventory.models import Item, Unit
 
 
@@ -67,6 +67,7 @@ class InvoiceLine(models.Model):
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='+')
+    cost_centre = models.ForeignKey(CostCentre, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
 
     class Meta:
         ordering = ['id']

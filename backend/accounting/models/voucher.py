@@ -62,6 +62,8 @@ class Entry(models.Model):
     party = models.ForeignKey(Party, on_delete=models.PROTECT, null=True, blank=True, related_name='entries')
     debit = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     credit = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    cost_centre = models.ForeignKey('accounting.CostCentre', on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name='entries')
 
     def __str__(self):
         side = f"Dr {self.debit}" if self.debit else f"Cr {self.credit}"

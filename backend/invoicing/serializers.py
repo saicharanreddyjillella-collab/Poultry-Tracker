@@ -5,10 +5,12 @@ from .models import Invoice, InvoiceLine
 
 class InvoiceLineSerializer(serializers.ModelSerializer):
     account_code = serializers.CharField(source='account.code', read_only=True)
+    cost_centre_name = serializers.CharField(source='cost_centre.name', read_only=True, default=None)
 
     class Meta:
         model = InvoiceLine
-        fields = ['id', 'item', 'description', 'qty', 'unit', 'unit_label', 'rate', 'discount', 'amount', 'account_code']
+        fields = ['id', 'item', 'description', 'qty', 'unit', 'unit_label', 'rate', 'discount', 'amount', 'account_code',
+                  'cost_centre', 'cost_centre_name']
 
 
 class InvoiceSerializer(serializers.ModelSerializer):

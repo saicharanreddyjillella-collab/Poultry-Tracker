@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Account, Party, Voucher, Entry
+from .models import CostCentre, Account, Party, Voucher, Entry
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -62,3 +62,10 @@ class VoucherSerializer(serializers.ModelSerializer):
                   'source_module', 'source_ref', 'created_at',
                   'is_reversed', 'reverses',
                   'total_debit', 'total_credit', 'is_balanced', 'entries']
+
+
+class CostCentreSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CostCentre
+        fields = ['id', 'name', 'kind', 'business', 'parent', 'source_module', 'source_ref', 'active']
+        read_only_fields = ['source_module', 'source_ref']

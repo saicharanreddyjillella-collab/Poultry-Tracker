@@ -37,7 +37,8 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
     Post a balanced voucher.
 
     lines: list of dicts, each:
-        {'account': Account|code, 'party': Party|None, 'debit': x, 'credit': y}
+        {'account': Account|code, 'party': Party|None, 'debit': x, 'credit': y,
+         'cost_centre': CostCentre|None}
       Exactly one of debit/credit non-zero per line. Sum(debit)==sum(credit).
 
     Returns the created Voucher.
@@ -65,7 +66,7 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
             raise ValidationError("A line must have a debit or a credit.")
         total_debit += debit
         total_credit += credit
-        resolved.append((acc, ln.get('party'), debit, credit))
+        resolved.append((acc, ln.get('party'), debit, credit, ln.get('cost_centre')))
 
     if total_debit != total_credit:
         raise ValidationError(
@@ -76,9 +77,9 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
         date=date, type=vtype, narration=narration, business=business,
         source_module=source_module, source_ref=source_ref, created_by=user,
     )
-    for acc, party, debit, credit in resolved:
+    for acc, party, debit, credit, centre in resolved:
         Entry.objects.create(voucher=voucher, account=acc, party=party,
-                             debit=debit, credit=credit)
+                             debit=debit, credit=credit, cost_centre=centre)
     # Audit: the voucher's create is recorded by the shared trail (core/audit.py).
     return voucher
 
@@ -101,7 +102,7 @@ def reverse_voucher(voucher, user=None):
     )
     for e in voucher.entries.all():
         Entry.objects.create(voucher=rev, account=e.account, party=e.party,
-                             debit=e.credit, credit=e.debit)  # swapped
+                             debit=e.credit, credit=e.debit, cost_centre=e.cost_centre)  # swapped
 
     voucher.is_reversed = True
     voucher._audit_skip = True                 # recorded as one 'reverse' row below, not as an edit

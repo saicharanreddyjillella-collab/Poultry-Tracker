@@ -84,15 +84,16 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
         check_credit(party, total, allow_over=allow_over_limit)
 
     number = _next_number(business, kind, date)
-    by_account = {}
+    by_account = {}                                     # one voucher line per account and cost centre
     for b in built:
-        by_account[b['account']] = by_account.get(b['account'], Decimal('0')) + b['amount']
+        k = (b['account'], b.get('cost_centre'))
+        by_account[k] = by_account.get(k, Decimal('0')) + b['amount']
     ctrl = party.control_account
     if kind == 'SALE':
         vlines = [{'account': ctrl, 'party': party, 'debit': total}] + \
-                 [{'account': a, 'credit': amt} for a, amt in by_account.items()]
+                 [{'account': a, 'cost_centre': cc, 'credit': amt} for (a, cc), amt in by_account.items()]
     else:
-        vlines = [{'account': a, 'debit': amt} for a, amt in by_account.items()] + \
+        vlines = [{'account': a, 'cost_centre': cc, 'debit': amt} for (a, cc), amt in by_account.items()] + \
                  [{'account': ctrl, 'party': party, 'credit': total}]
     v = post_voucher(date=date, vtype='SALE' if kind == 'SALE' else 'PURCHASE',
                      narration=narration or f"{number} {party.name}", lines=vlines, business=business,
@@ -109,7 +110,7 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
         InvoiceLine.objects.create(
             invoice=inv, item=item, description=b.get('description') or item.name, qty=b['qty'], unit=unit,
             unit_label=b.get('unit_label') or (unit.symbol if unit else ''), rate=b['rate'],
-            discount=b['discount'], amount=b['amount'], account=b['account'])
+            discount=b['discount'], amount=b['amount'], account=b['account'], cost_centre=b.get('cost_centre'))
         if item and b.get('stock', True):
             record_movement(item=item, mtype='SALE_OUT' if kind == 'SALE' else 'PURCHASE_IN', qty=b['qty'],
                             unit=unit, date=date, business=business, voucher=v,

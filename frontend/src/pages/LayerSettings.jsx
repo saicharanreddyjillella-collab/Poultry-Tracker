@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { layerAPI, getErrorMessage } from '../api/client';
+import { accountingAPI, layerAPI, getErrorMessage } from '../api/client';
 import RulesSection from '../components/RulesSection';
 import { Chip, Panel } from '../components/ui';
 import { fmtNum } from '../utils/format';
@@ -13,9 +13,13 @@ export default function LayerSettings() {
   const [msg, setMsg] = useState('');
   const [grades, setGrades] = useState([]);
   const [gradeName, setGradeName] = useState('');
+  const [centres, setCentres] = useState([]);
+  const [centre, setCentre] = useState({ name: '', kind: 'VEHICLE' });
 
-  const load = () => Promise.all([layerAPI.farms(), layerAPI.sheds(), layerAPI.eggGrades()]).then(([f, s, g]) => {
+  const load = () => Promise.all([layerAPI.farms(), layerAPI.sheds(), layerAPI.eggGrades(),
+    accountingAPI.costCentres({ business: 'layer' })]).then(([f, s, g, c]) => {
     setFarms(f.data); setSheds(s.data);
+    setCentres(c.data.filter(x => !x.source_module));
     setGrades([...g.data].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)));
     setForm(x => ({ ...x, farm: x.farm || (f.data[0]?.id ?? '') }));
   }).catch(e => setError(getErrorMessage(e)));
@@ -39,6 +43,13 @@ export default function LayerSettings() {
     e.preventDefault();
     const name = gradeName.trim();
     act(() => layerAPI.createEggGrade({ name, sort_order: grades.length + 1 }), `Added ${name}.`, () => setGradeName(''));
+  };
+
+  const addCentre = (e) => {
+    e.preventDefault();
+    const name = centre.name.trim();
+    act(() => accountingAPI.createCostCentre({ name, kind: centre.kind, business: 'layer' }), `Added ${name}.`,
+      () => setCentre({ name: '', kind: centre.kind }));
   };
 
   return (
@@ -112,6 +123,36 @@ export default function LayerSettings() {
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(() => layerAPI.updateEggGrade(g.id, { active: !g.active }), `${g.name} updated.`)}>
                         {g.active ? 'Mark not in use' : 'Use again'}</button>
                       <button type="button" className="btn btn-secondary btn-sm btn-danger-text" onClick={() => act(() => layerAPI.removeEggGrade(g.id), `Removed ${g.name}.`)}>Remove</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Other cost centres" actions={<span className="muted small">each flock is one already; add vehicles, sheds or anything else to see its profit</span>}>
+        <form className="inline-form" onSubmit={addCentre} aria-label="Add cost centre">
+          <div className="form-group"><label htmlFor="cc-name">Name</label>
+            <input id="cc-name" value={centre.name} required placeholder="e.g. Tractor" onChange={e => setCentre({ ...centre, name: e.target.value })} /></div>
+          <div className="form-group"><label htmlFor="cc-kind">Kind</label>
+            <select id="cc-kind" value={centre.kind} onChange={e => setCentre({ ...centre, kind: e.target.value })}>
+              <option value="VEHICLE">Vehicle</option><option value="SHED">Shed</option><option value="BATCH">Batch</option><option value="OTHER">Other</option>
+            </select></div>
+          <button type="submit" className="btn btn-primary">Add</button>
+        </form>
+        {centres.length > 0 && (
+          <div className="table-wrapper">
+            <table className="data-table cards-on-phone" aria-label="Cost centres">
+              <tbody>
+                {centres.map(c => (
+                  <tr key={c.id}>
+                    <td className="cell-main"><span className="cell-title">{c.name}</span> <span className="muted small">{c.kind.toLowerCase()}</span></td>
+                    <td className="cell-action">{c.active ? <Chip tone="ok">In use</Chip> : <Chip>Not in use</Chip>}</td>
+                    <td className="cell-wide row-actions">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(() => accountingAPI.updateCostCentre(c.id, { active: !c.active }), `${c.name} updated.`)}>
+                        {c.active ? 'Mark not in use' : 'Use again'}</button>
                     </td>
                   </tr>
                 ))}
