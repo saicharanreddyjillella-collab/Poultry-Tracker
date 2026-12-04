@@ -25,6 +25,10 @@ Docs: `docs/ARCHITECTURE.md` (apps, core, access, API map), `docs/ACCOUNTING_DES
 Accounting Core — Feature Scope"). Every finished piece of work gets an entry in `WORK_LOG.md`, and
 the docs are updated when behaviour changes.
 
+**Current work: finishing the accounting core before Layer Phase 3** — follow
+`docs/ACCOUNTING_CORE_PLAN.md` step by step (C7 → C9 → C13a → Chicken Center periodic → Feeds history →
+Tally), one step per branch of work, tests and an Opus review before the next step.
+
 ## Branches
 
 - `main` — everything. All work starts here.

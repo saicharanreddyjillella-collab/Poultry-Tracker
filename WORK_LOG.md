@@ -1523,3 +1523,8 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
 ### Decision: L12 feed phases parked
 - Owner: feed formulas change too often for phases to be worth tracking. Parked like L9; if ever built, an admin
   switch, off by default. Feed batches already record their ingredients and cost per kg.
+
+### Plan: finish the accounting core before Layer Phase 3
+- Owner's decisions: full GST in the core, switched per business (all sales nil-rated today; GST on
+  purchases becomes cost); post all Feeds history; Tally XML export; bank reconciliation by ticking.
+- Plan and order in `docs/ACCOUNTING_CORE_PLAN.md`: C7 → C9 → C13a → Chicken Center periodic → Feeds → Tally.
