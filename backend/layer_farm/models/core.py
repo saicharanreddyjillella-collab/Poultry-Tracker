@@ -73,6 +73,8 @@ class LayerFlock(models.Model):
     name = models.CharField(max_length=80, help_text="e.g. Batch-2026-A")
     placement_date = models.DateField()
     bird_count = models.PositiveIntegerField(help_text="Chicks/birds placed")
+    age_at_placement_weeks = models.PositiveSmallIntegerField(
+        default=0, help_text="0 for day-old chicks reared here; e.g. 17 for point-of-lay birds bought in")
     status = models.CharField(max_length=8, choices=STATUS, default='ACTIVE')
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -87,7 +89,11 @@ class LayerFlock(models.Model):
     @property
     def age_days(self):
         from django.utils import timezone
-        return (timezone.localdate() - self.placement_date).days
+        return self.age_on(timezone.localdate())
+
+    def age_on(self, day):
+        """Bird age in days on a date (counts the age they came in at)."""
+        return (day - self.placement_date).days + 7 * (self.age_at_placement_weeks or 0)
 
     @property
     def total_mortality(self):
@@ -340,6 +346,8 @@ class DailyEntry(models.Model):
     feed_kg = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
     mortality = models.PositiveIntegerField(default=0)
     culls = models.PositiveIntegerField(default=0)
+    egg_weight_g = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True,
+                                       help_text="Average egg weight from a sample (optional)")
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)

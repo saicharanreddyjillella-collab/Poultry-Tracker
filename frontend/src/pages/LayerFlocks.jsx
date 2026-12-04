@@ -15,7 +15,7 @@ export default function LayerFlocks() {
   const bySheds = !!rules?.layer_track_by_shed;
   const [showFlock, setShowFlock] = useState(false);
   const [showFarm, setShowFarm] = useState(false);
-  const [flockForm, setFlockForm] = useState({ farm: '', name: '', placement_date: todayISO(), bird_count: '' });
+  const [flockForm, setFlockForm] = useState({ farm: '', name: '', placement_date: todayISO(), bird_count: '', age_at_placement_weeks: '' });
   const [farmForm, setFarmForm] = useState({ name: '', code: '', location: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -41,8 +41,8 @@ export default function LayerFlocks() {
     e.preventDefault(); setError('');
     try {
       const placements = Object.entries(alloc).filter(([, n]) => parseInt(n) > 0).map(([shed, n]) => ({ shed: Number(shed), birds: parseInt(n) }));
-      await layerAPI.createFlock({ ...flockForm, bird_count: parseInt(flockForm.bird_count), ...(placements.length ? { placements } : {}) });
-      setShowFlock(false); setFlockForm({ farm: '', name: '', placement_date: todayISO(), bird_count: '' }); setAlloc({}); load();
+      await layerAPI.createFlock({ ...flockForm, bird_count: parseInt(flockForm.bird_count), age_at_placement_weeks: parseInt(flockForm.age_at_placement_weeks) || 0, ...(placements.length ? { placements } : {}) });
+      setShowFlock(false); setFlockForm({ farm: '', name: '', placement_date: todayISO(), bird_count: '', age_at_placement_weeks: '' }); setAlloc({}); load();
     } catch (err) {
       const d = err.response?.data;
       setError(d && typeof d === 'object' && !d.detail ? Object.values(d).flat().join(' ') : getErrorMessage(err));
@@ -114,7 +114,13 @@ export default function LayerFlocks() {
                   ))}
               </fieldset>
             )}
-            <div className="form-group"><label>Placement date *</label><input type="date" value={flockForm.placement_date} max={todayISO()} onChange={e => setFlockForm({ ...flockForm, placement_date: e.target.value })} required /></div>
+            <div className="form-row">
+              <div className="form-group"><label>Placement date *</label><input type="date" value={flockForm.placement_date} max={todayISO()} onChange={e => setFlockForm({ ...flockForm, placement_date: e.target.value })} required /></div>
+              <div className="form-group"><label htmlFor="age-placed">Age when placed (weeks)</label>
+                <input id="age-placed" inputMode="numeric" placeholder="0 = day-old chicks" value={flockForm.age_at_placement_weeks}
+                  onChange={e => setFlockForm({ ...flockForm, age_at_placement_weeks: e.target.value })} />
+                <span className="muted small">e.g. 17 for point-of-lay birds bought in</span></div>
+            </div>
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShowFlock(false)}>Cancel</button>
               <button type="submit" className="btn btn-primary">Place Flock</button>

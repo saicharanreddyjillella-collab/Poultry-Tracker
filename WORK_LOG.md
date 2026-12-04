@@ -1261,3 +1261,17 @@ settings admin-only; plant user = feed only.
   Now only changed values are written, once.
 - Tests: layer_farm/tests/test_grading.py (11), core shared audit (+1);
   e2e layer-grading.spec (4).
+
+### Layer Phase 1 · step 7 — Production tracking (L3)  ✅ DONE
+- Flocks record their age when placed (weeks): 0 for chicks reared here,
+  e.g. 17 for point-of-lay birds bought in. Every age, week and "day" figure
+  counts it.
+- Daily entry gains an optional egg weight (g, from a sample; 20–100).
+- Flock → Production has Daily / Weekly. Weekly gives, per week of age (and
+  per shed with the shed filter): eggs, laying % (eggs per live bird-day),
+  eggs per hen housed (to date), feed per bird a day, feed per egg, feed per
+  dozen, egg weight, losses with % of birds, live birds; a chart of laying %
+  and eggs per hen housed. New tiles: eggs per hen housed, feed per dozen,
+  egg weight, peak week.
+- Tests: layer_farm/tests/test_production.py (4); e2e layer-production.spec (3).
+- Bugs found: none.

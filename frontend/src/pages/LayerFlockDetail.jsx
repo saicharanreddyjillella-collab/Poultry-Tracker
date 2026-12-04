@@ -18,7 +18,7 @@ export default function LayerFlockDetail() {
   const [costs, setCosts] = useState([]);
   const [entries, setEntries] = useState([]);
   const [showDaily, setShowDaily] = useState(false);
-  const [daily, setDaily] = useState({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+  const [daily, setDaily] = useState({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', egg_weight_g: '' });
   const [flock, setFlock] = useState(null);
   const [farmSheds, setFarmSheds] = useState([]);
   const [moves, setMoves] = useState([]);
@@ -26,6 +26,7 @@ export default function LayerFlockDetail() {
   const [prodShed, setProdShed] = useState('');
   const [msg, setMsg] = useState('');
   const [editing, setEditing] = useState(null);          // date being edited
+  const [prodView, setProdView] = useState('Daily');
   const [pending, setPending] = useState([]);
   const rules = useLayerRules();
   const bySheds = !!rules?.layer_track_by_shed;
@@ -75,9 +76,10 @@ export default function LayerFlockDetail() {
         broken: parseInt(daily.broken) || 0,
         feed_kg: parseFloat(daily.feed_kg) || 0,
         mortality: parseInt(daily.mortality) || 0, culls: parseInt(daily.culls) || 0,
+        egg_weight_g: daily.egg_weight_g === '' ? null : daily.egg_weight_g,
       });
       setShowDaily(false);
-      setDaily({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+      setDaily({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', egg_weight_g: '' });
       setDailyGrades({});
       load();
     } catch (err) { setError(errText(err)); }
@@ -126,6 +128,7 @@ export default function LayerFlockDetail() {
               <div className="form-group"><label>Feed (kg)</label><input type="text" inputMode="decimal" value={daily.feed_kg} onChange={e => setDaily({ ...daily, feed_kg: e.target.value })} /></div>
               <div className="form-group"><label>Mortality</label><input type="text" inputMode="numeric" value={daily.mortality} onChange={e => setDaily({ ...daily, mortality: e.target.value })} /></div>
               <div className="form-group"><label>Culls</label><input type="text" inputMode="numeric" value={daily.culls} onChange={e => setDaily({ ...daily, culls: e.target.value })} /></div>
+              <div className="form-group"><label>Egg weight (g)</label><input type="text" inputMode="decimal" placeholder="optional" value={daily.egg_weight_g} onChange={e => setDaily({ ...daily, egg_weight_g: e.target.value })} /></div>
             </div>
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShowDaily(false)}>Cancel</button>
@@ -190,11 +193,15 @@ export default function LayerFlockDetail() {
 
       <PendingChanges rows={pending} app="layer" title="Waiting for the owner's approval" onDecided={load} />
 
-      <Panel title="Production" actions={split && (
+      <Panel title="Production" actions={<>
+        <span className="seg" role="group" aria-label="Production view">
+          {['Daily', 'Weekly'].map(v => <button key={v} type="button" className={`seg-btn ${prodView === v ? 'on' : ''}`} aria-pressed={prodView === v} onClick={() => setProdView(v)}>{v}</button>)}
+        </span>
+        {split && (
         <select className="filter-select" aria-label="Shed" value={prodShed} onChange={e => setProdShed(e.target.value)}>
           <option value="">Whole flock</option>
           {flockSheds.map(x => <option key={x.shed} value={x.shed}>{x.name}</option>)}
-        </select>)}>
+        </select>)}</>}>
         {prod && prod.rows.length ? (
           <>
             <div className="panel-body">
@@ -204,7 +211,27 @@ export default function LayerFlockDetail() {
                 <StatTile label="Feed per egg" value={prod.feed_per_egg_g != null ? prod.feed_per_egg_g : '—'} unit={prod.feed_per_egg_g != null ? 'g' : undefined} />
                 <StatTile label="Total feed" value={fmt(prod.total_feed_kg)} unit="kg" />
               </div>
-              {prod.rows.length > 1 && (
+              <div className="stats-grid tiles">
+                <StatTile label="Eggs per hen housed" value={prod.hen_housed_eggs ?? '—'} note={`${fmt(prod.birds_housed)} birds housed`} />
+                <StatTile label="Feed per dozen" value={prod.feed_per_dozen_kg ?? '—'} unit={prod.feed_per_dozen_kg != null ? 'kg' : undefined} />
+                <StatTile label="Egg weight" value={prod.avg_egg_weight_g ?? '—'} unit={prod.avg_egg_weight_g != null ? 'g' : undefined} note={prod.avg_egg_weight_g != null ? 'average of days weighed' : 'not weighed yet'} />
+                <StatTile label="Peak week" value={prod.peak_week ?? '—'} note={prod.peak_week != null ? 'week of age' : undefined} />
+              </div>
+              {prodView === 'Weekly' && prod.weeks.length > 1 && (
+                <ResponsiveContainer width="100%" height={260}>
+                  <LineChart data={prod.weeks}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E4EAF0" vertical={false} />
+                    <XAxis dataKey="week" label={{ value: 'Week of age', position: 'insideBottom', offset: -2 }} />
+                    <YAxis yAxisId="pct" domain={[0, 100]} unit="%" width={44} />
+                    <YAxis yAxisId="hh" orientation="right" width={44} />
+                    <Tooltip />
+                    <Legend />
+                    <Line yAxisId="pct" type="monotone" dataKey="laying_pct" name="Laying %" stroke="#0E7C66" strokeWidth={2} />
+                    <Line yAxisId="hh" type="monotone" dataKey="hen_housed_eggs" name="Eggs per hen housed" stroke="#1D4ED8" strokeWidth={1.5} />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
+              {prodView === 'Daily' && prod.rows.length > 1 && (
                 <ResponsiveContainer width="100%" height={260}>
                   <LineChart data={prod.rows}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E4EAF0" vertical={false} />
@@ -219,6 +246,30 @@ export default function LayerFlockDetail() {
                 </ResponsiveContainer>
               )}
             </div>
+            {prodView === 'Weekly' && (
+            <div className="table-wrapper">
+              <table className="data-table cards-on-phone" aria-label="Production by week">
+                <thead><tr><th>Week</th><th className="r">Eggs</th><th className="r">Laying %</th><th className="r">Per hen housed</th><th className="r">Feed/bird</th><th className="r">Feed/egg</th><th className="r">Feed/dozen</th><th className="r">Egg wt</th><th className="r">Losses</th><th className="r">Live</th></tr></thead>
+                <tbody>
+                  {prod.weeks.slice().reverse().map(w => (
+                    <tr key={w.week}>
+                      <td className="cell-main"><span className="cell-title">Week {w.week}</span> <span className="muted">{fmtDate(w.from)}{w.to !== w.from ? ` – ${fmtDate(w.to)}` : ''}{w.days < 7 ? ` · ${w.days} day${w.days === 1 ? '' : 's'}` : ''}</span></td>
+                      <td data-label="Eggs" className="r num">{fmt(w.eggs)}</td>
+                      <td data-label="Laying %" className="r num">{w.laying_pct}%</td>
+                      <td data-label="Per hen housed" className="r num">{w.hen_housed_eggs ?? '—'}</td>
+                      <td data-label="Feed/bird" className="r num">{w.feed_per_bird_g != null ? `${w.feed_per_bird_g} g` : '—'}</td>
+                      <td data-label="Feed/egg" className="r num">{w.feed_per_egg_g != null ? `${w.feed_per_egg_g} g` : '—'}</td>
+                      <td data-label="Feed/dozen" className="r num">{w.feed_per_dozen_kg != null ? `${w.feed_per_dozen_kg} kg` : '—'}</td>
+                      <td data-label="Egg wt" className="r num">{w.egg_weight_g != null ? `${w.egg_weight_g} g` : '—'}</td>
+                      <td data-label="Losses" className={`r num ${w.mortality + w.culls ? 'tone-warn' : ''}`}>{w.mortality + w.culls}{w.mortality_pct ? ` (${w.mortality_pct}%)` : ''}</td>
+                      <td data-label="Live" className="r num">{fmt(w.live_birds)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            )}
+            {prodView === 'Daily' && (
             <div className="table-wrapper">
               <table className="data-table cards-on-phone">
                 <thead><tr><th>Date</th><th></th><th className="r">Eggs</th><th className="r">Laying %</th><th className="r">Feed/egg</th><th className="r">Broken</th><th className="r">Feed kg</th><th className="r">Mort.</th><th className="r">Culls</th><th className="r">Live</th><th className="r">Total eggs</th></tr></thead>
@@ -256,6 +307,7 @@ export default function LayerFlockDetail() {
                 </tbody>
               </table>
             </div>
+            )}
           </>
         ) : <p className="panel-body muted">No daily entries yet. Add one to track laying % and feed per egg.</p>}
       </Panel>

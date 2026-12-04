@@ -7,7 +7,7 @@ import useEggGrades, { gradesPayload } from '../utils/useEggGrades';
 import GradeInputs from './GradeInputs';
 
 const FIELDS = [['eggs', 'Eggs laid', 'numeric'], ['broken', 'Broken', 'numeric'], ['feed_kg', 'Feed (kg)', 'decimal'],
-  ['mortality', 'Mortality', 'numeric'], ['culls', 'Culls', 'numeric']];
+  ['mortality', 'Mortality', 'numeric'], ['culls', 'Culls', 'numeric'], ['egg_weight_g', 'Egg weight (g)', 'decimal']];
 
 /** Change or delete one layer daily entry. Inside the edit window it saves at once; older dates
  *  ask for a reason and go to the owner for approval (the owner is never limited). */
@@ -40,7 +40,7 @@ export default function LayerEntryEditor({ entry, onDone, onCancel }) {
 
   const save = (e) => {
     e.preventDefault();
-    const changed = Object.fromEntries(fields.map(([k]) => [k, form[k] === '' ? 0 : form[k]]));
+    const changed = Object.fromEntries(fields.map(([k]) => [k, form[k] === '' ? (k === 'egg_weight_g' ? null : 0) : form[k]]));
     if (graded) changed.grades = gradesPayload(gradeVals);
     go((extra) => layerAPI.updateDailyEntry(entry.id, { ...changed, ...extra }), `Saved ${fmtDate(entry.date)}.`);
   };
