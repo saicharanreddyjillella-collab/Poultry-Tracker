@@ -1451,3 +1451,14 @@ settings admin-only; plant user = feed only.
   once can't sell the same birds); a spent-hen sale on a closed flock can't be
   undone until the flock is reopened (it would bring birds back to a closed flock).
 - Tests: layer_farm/tests/test_spent_hens.py (23); e2e layer-spent-hens.spec (3).
+
+### Working with Claude Code on this computer
+- CLAUDE.md: the businesses, the shared core, branches, the work routine (plan → build with tests
+  → check-all → WORK_LOG → carry to release/layer → push → CI), the rules settled with the owner
+  (profit formula, Layer stock booking, one record each, roles, admin switches), code conventions.
+- .claude/settings.json: model `opusplan`; the test scripts run without asking; force-push and
+  reading .env files are refused.
+- scripts/: dev-setup.sh (venv, npm, Chromium, test Postgres, second checkout for release/layer),
+  test-db.sh (Postgres 16 on 5433 via Docker or Homebrew), test-backend.sh / test-frontend.sh /
+  test-e2e.sh / check-all.sh (what CI runs), carry-to-layer.sh (cherry-pick to release/layer,
+  dropping files release doesn't have, listing real conflicts).

@@ -184,3 +184,10 @@ npm run e2e:report                       # HTML report of the last run
 ```
 
 CI runs them on every push (job "Browser tests").
+
+## Working on it with Claude Code
+
+Open Claude Code in this folder (on `main`). `CLAUDE.md` tells it how the project and the work
+routine fit together; `.claude/settings.json` sets the model to `opusplan` (Opus plans and reviews,
+Sonnet writes the code). Set up this computer once with `bash scripts/dev-setup.sh`, then
+`bash scripts/check-all.sh` runs everything CI runs.
