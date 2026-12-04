@@ -423,3 +423,9 @@ a.alert-farm:hover { color: var(--primary); }
 .bill-pick legend { font-size: 0.8125rem; font-weight: 600; padding: 0 0.25rem; }
 .bill-pick-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 0.5rem; align-items: center; padding: 0.25rem 0; }
 .bill-pick-row label { font-size: 0.8125rem; margin: 0; }
+
+/* Invoices */
+.inv-lines input, .inv-lines select { width: 100%; min-width: 70px; }
+.inv-lines td { vertical-align: middle; }
+.invoice .inv-print { margin: 0.5rem 0; }
+@media print { .invoice .inv-print th, .invoice .inv-print td { padding: 0.2rem 0.3rem; font-size: 8.5pt; } }

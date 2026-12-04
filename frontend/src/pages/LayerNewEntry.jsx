@@ -65,7 +65,7 @@ export default function LayerNewEntry() {
     try {
       let res;
       if (tab === 'Purchase') {
-        const body = { vendor: form.vendor, kind: form.kind, date: form.date, qty: form.qty, rate: form.rate, note: form.note || '' };
+        const body = { vendor: form.vendor, kind: form.kind, date: form.date, qty: form.qty, rate: form.rate, note: form.note || '', bill_no: form.bill_no || '' };
         if (form.kind === 'CHICK') body.flock = form.flock;
         else { body.item = form.item; body.unit = form.unit; }
         res = await layerAPI.createPurchase(body);
@@ -83,7 +83,7 @@ export default function LayerNewEntry() {
       } else if (tab === 'Expense') {
         res = await layerAPI.createExpense({ date: form.date, account_code: form.account_code, amount: form.amount, mode: form.mode, split_across_flocks: form.split_across_flocks, flock: form.split_across_flocks ? undefined : form.flock, note: form.note || '' });
       }
-      let msg = `${tab} saved.`;
+      let msg = `${tab} saved${res?.data?.invoice_number ? ` — ${res.data.invoice_number}` : ''}.`;
       if ((tab === 'Egg Sale' || tab === 'Collection') && res?.data?.whatsapp_status) msg += ` WhatsApp: ${res.data.whatsapp_status}.`;
       setOk(msg); reset(); setAgainst({}); setOverLimit(false);
       loadBills();
@@ -164,6 +164,7 @@ export default function LayerNewEntry() {
                 </div>
               </div>
             )}
+            <div className="form-group"><label>Supplier's bill no.</label><input value={form.bill_no || ''} onChange={e => set('bill_no', e.target.value)} /></div>
             <div className="form-row">
               <div className="form-group"><label>{form.kind === 'CHICK' ? 'Birds' : 'Qty'} *</label><input type="text" inputMode="decimal" value={form.qty || ''} onChange={e => set('qty', e.target.value)} required /></div>
               <div className="form-group"><label>Rate *</label><input type="text" inputMode="decimal" value={form.rate || ''} onChange={e => set('rate', e.target.value)} required /></div>

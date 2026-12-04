@@ -13,7 +13,7 @@ APPS = {
     'layer': ('/api/layer/', 'layer'),
     'chicken': ('/api/chicken/', 'chicken_center'),
 }
-SHARED_BOOKS = ('/api/accounting/', '/api/inventory/')
+SHARED_BOOKS = ('/api/accounting/', '/api/inventory/', '/api/invoicing/')
 # Lists that hold no business's figures (units of measure; the chart of accounts' names).
 SHARED_LISTS = ('/api/inventory/units/', '/api/accounting/accounts/')
 # What a 'staff' user may reach outside their apps.
@@ -85,7 +85,7 @@ def _business_of_request(request):
     return None
 
 
-_DETAIL = re.compile(r'^/api/(accounting/parties|inventory/items|inventory/stock-groups)/(\d+)/')
+_DETAIL = re.compile(r'^/api/(accounting/parties|inventory/items|inventory/stock-groups|invoicing/invoices)/(\d+)/')
 
 
 def _object_business(path):
@@ -97,6 +97,8 @@ def _object_business(path):
         from accounting.models import Party as Model
     elif kind == 'inventory/items':
         from inventory.models import Item as Model
+    elif kind == 'invoicing/invoices':
+        from invoicing.models import Invoice as Model
     else:
         from inventory.models import StockGroup as Model
     return Model.objects.filter(id=pk).values_list('business', flat=True).first() or '__missing__'

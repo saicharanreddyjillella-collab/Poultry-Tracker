@@ -17,6 +17,8 @@ import LayerTransactions from './pages/LayerTransactions';
 import LayerMasters from './pages/LayerMasters';
 import LayerReports from './pages/LayerReports';
 import LayerReceivables from './pages/LayerReceivables';
+import LayerInvoices from './pages/LayerInvoices';
+import InvoiceView from './pages/InvoiceView';
 import LayerDayClose from './pages/LayerDayClose';
 import './App.css';
 import './styles/print.css';
@@ -73,6 +75,7 @@ function LayerShell({ children }) {
     ] },
     { label: 'Accounts', links: [
       { to: '/layer/transactions', label: 'Transactions', icon: 'entry' },
+      { to: '/layer/invoices', label: 'Invoices & bills', icon: 'reports' },
       { to: '/layer/receivables', label: 'Who owes what', icon: 'ledger' },
       { to: '/layer/masters', label: 'Masters', icon: 'ledger' },
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
@@ -121,6 +124,8 @@ function AppRoutes() {
           <Route path="/layer/masters" element={<LayerRoute><LayerMasters /></LayerRoute>} />
           <Route path="/layer/reports" element={<LayerRoute><LayerReports /></LayerRoute>} />
           <Route path="/layer/receivables" element={<LayerRoute><LayerReceivables /></LayerRoute>} />
+          <Route path="/layer/invoices" element={<LayerRoute><LayerInvoices /></LayerRoute>} />
+          <Route path="/layer/invoices/:id" element={<LayerRoute><InvoiceView /></LayerRoute>} />
           <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

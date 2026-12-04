@@ -1,0 +1,76 @@
+"""Sales invoices and supplier bills (C8) — shared by every app.
+
+Sits above accounting and inventory: an invoice posts its voucher through the accounting core and
+its stock through the inventory core, so apps call one service (invoicing.services.create_invoice)
+instead of building vouchers by hand. Cancelling reverses both; an invoice is cancelled when its
+voucher is reversed."""
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.db import models
+
+from accounting.models import Account, BUSINESS_CHOICES, Party, Voucher
+from inventory.models import Item, Unit
+
+
+class InvoiceCounter(models.Model):
+    """Last number used per business, kind and financial year (April–March)."""
+    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES)
+    kind = models.CharField(max_length=4)
+    fy = models.CharField(max_length=5)                     # "26-27"
+    last = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = [('business', 'kind', 'fy')]
+
+
+class Invoice(models.Model):
+    KIND = [('SALE', 'Sales invoice'), ('BILL', 'Supplier bill')]
+
+    kind = models.CharField(max_length=4, choices=KIND)
+    number = models.CharField(max_length=30, unique=True, help_text="e.g. SRL/26-27/0001")
+    business = models.CharField(max_length=20, choices=BUSINESS_CHOICES)
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name='invoices')
+    date = models.DateField()
+    due_date = models.DateField(null=True, blank=True)
+    ref_no = models.CharField(max_length=40, blank=True, help_text="The supplier's own bill number")
+    subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    discount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    note = models.CharField(max_length=300, blank=True)
+    voucher = models.OneToOneField(Voucher, on_delete=models.PROTECT, related_name='invoice')
+    source_module = models.CharField(max_length=40, blank=True)
+    source_ref = models.CharField(max_length=40, blank=True)
+    whatsapp_status = models.CharField(max_length=20, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f"{self.number} {self.party.name} ₹{self.total}"
+
+    @property
+    def cancelled(self):
+        return self.voucher.is_reversed
+
+
+class InvoiceLine(models.Model):
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='lines')
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, null=True, blank=True, related_name='invoice_lines')
+    description = models.CharField(max_length=200)
+    qty = models.DecimalField(max_digits=14, decimal_places=3)
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    unit_label = models.CharField(max_length=20, blank=True, help_text="trays, birds, kg … when there's no unit")
+    rate = models.DecimalField(max_digits=14, decimal_places=4)
+    discount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='+')
+
+    class Meta:
+        ordering = ['id']
+
+    @property
+    def business(self):
+        return self.invoice.business
