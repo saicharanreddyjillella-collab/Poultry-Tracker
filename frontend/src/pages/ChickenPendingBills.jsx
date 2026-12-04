@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { chickenAPI, downloadFile } from '../api/client';
 import brand from '../config/brand';
+import useLoader from '../utils/useLoader';
 
 const TABS = ['Pending Bills', 'Ageing'];
 
@@ -12,11 +13,11 @@ export default function ChickenPendingBills() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
+  useLoader((isCurrent) => {
     setLoading(true);
     const call = tab === 'Ageing' ? chickenAPI.ageing() : chickenAPI.pendingBills();
-    call.then(r => { tab === 'Ageing' ? setAgeing(r.data) : setBills(r.data); setLoading(false); })
-      .catch(() => setLoading(false));
+    call.then(r => { if (isCurrent()) { if (tab === 'Ageing') setAgeing(r.data); else setBills(r.data); setLoading(false); } })
+      .catch(() => { if (isCurrent()) setLoading(false); });
   }, [tab]);
 
   const fmt = (n) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });

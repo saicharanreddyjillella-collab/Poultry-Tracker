@@ -1,6 +1,7 @@
 import { Panel } from '../components/ui';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { reportAPI } from '../api/client';
+import useLoader from '../utils/useLoader';
 
 const RATING_CLASS = { Excellent: 'text-ok', Good: 'text-ok', Fair: '', Poor: 'text-danger' };
 
@@ -17,7 +18,7 @@ export default function OwnerDashboard() {
       .catch(() => setError('Could not load the dashboard.'))
       .finally(() => setLoading(false));
   };
-  useEffect(() => { load(period); /* eslint-disable-next-line */ }, [period]);
+  useLoader(() => load(period), [period]);
 
   const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-IN'));
 

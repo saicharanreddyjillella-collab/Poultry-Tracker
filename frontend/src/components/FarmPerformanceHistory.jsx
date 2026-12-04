@@ -32,7 +32,8 @@ export default function FarmPerformanceHistory({ farmId }) {
 
   const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-IN'));
   const t = (key) => data.trends[key] ? TREND[data.trends[key]] : null;
-  const TrendBadge = ({ k }) => {
+  // A plain function, not a component made during render (React would remount it every time).
+  const trendBadge = (k) => {
     const tr = t(k);
     if (!tr) return null;
     return <span className={`trend-badge ${tr.cls}`} title={tr.label}>{tr.icon}</span>;
@@ -44,10 +45,10 @@ export default function FarmPerformanceHistory({ farmId }) {
 
       {/* Averages with trend direction */}
       <div className="stats-grid stats-grid-wide" style={{ marginBottom: '1rem' }}>
-        <div className="stat-card"><span className="stat-label">Avg FCR <TrendBadge k="fcr" /></span><span className="stat-value">{fmt(data.averages.fcr)}</span></div>
-        <div className="stat-card stat-info"><span className="stat-label">Avg EPEF <TrendBadge k="epef" /></span><span className="stat-value">{fmt(data.averages.epef)}</span></div>
-        <div className="stat-card"><span className="stat-label">Avg Livability <TrendBadge k="livability_pct" /></span><span className="stat-value">{fmt(data.averages.livability_pct)}%</span></div>
-        {isAdmin && <div className="stat-card"><span className="stat-label">Avg Cost/kg <TrendBadge k="cost_per_kg" /></span><span className="stat-value">₹{fmt(data.averages.cost_per_kg)}</span></div>}
+        <div className="stat-card"><span className="stat-label">Avg FCR {trendBadge('fcr')}</span><span className="stat-value">{fmt(data.averages.fcr)}</span></div>
+        <div className="stat-card stat-info"><span className="stat-label">Avg EPEF {trendBadge('epef')}</span><span className="stat-value">{fmt(data.averages.epef)}</span></div>
+        <div className="stat-card"><span className="stat-label">Avg Livability {trendBadge('livability_pct')}</span><span className="stat-value">{fmt(data.averages.livability_pct)}%</span></div>
+        {isAdmin && <div className="stat-card"><span className="stat-label">Avg Cost/kg {trendBadge('cost_per_kg')}</span><span className="stat-value">₹{fmt(data.averages.cost_per_kg)}</span></div>}
       </div>
 
       <div className="table-wrapper">

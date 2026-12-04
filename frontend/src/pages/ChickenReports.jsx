@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { accountingAPI, chickenAPI, downloadFile } from '../api/client';
 import brand from '../config/brand';
 import { todayISO, monthStartISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 const BIZ = 'chicken_center';
 const TABS = ['P&L', 'Balance Sheet', 'Cash Book', 'Trial Balance'];
@@ -18,7 +19,7 @@ export default function ChickenReports() {
 
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
 
-  const load = () => {
+  const load = (isCurrent = () => true) => {
     setLoading(true);
     const p = { business: BIZ, from, to };
     const call =
@@ -26,9 +27,10 @@ export default function ChickenReports() {
       tab === 'Cash Book' ? accountingAPI.cashBook(p) :
       tab === 'Balance Sheet' ? accountingAPI.balanceSheet({ business: BIZ, upto: to }) :
       accountingAPI.trialBalance({ business: BIZ, upto: to });
-    call.then(r => { setData(r.data); setLoading(false); }).catch(() => { setData(null); setLoading(false); });
+    call.then(r => { if (isCurrent()) { setData(r.data); setLoading(false); } })
+      .catch(() => { if (isCurrent()) { setData(null); setLoading(false); } });
   };
-  useEffect(load, [tab, from, to]);
+  useLoader(load, [tab, from, to]);
 
   return (
     <div className="page">

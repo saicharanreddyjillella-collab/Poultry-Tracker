@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { reportAPI } from '../api/client';
 import useFeedTypes from '../utils/useFeedTypes';
 import { Panel, StatTile } from '../components/ui';
 import { fmtDate } from '../utils/format';
+import useLoader from '../utils/useLoader';
 
 export default function FeedForecast() {
   const [data, setData] = useState(null);
@@ -19,7 +20,7 @@ export default function FeedForecast() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(weeks); /* eslint-disable-next-line */ }, [weeks]);
+  useLoader(() => load(weeks), [weeks]);
 
   const fmt = (n) => Number(n).toLocaleString('en-IN');
   const bagsOf = (row, key) => row?.by_type?.[key]?.bags || 0;

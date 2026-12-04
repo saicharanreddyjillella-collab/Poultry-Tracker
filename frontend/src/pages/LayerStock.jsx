@@ -30,7 +30,7 @@ export default function LayerStock() {
       .then(([v, c]) => { if (t === ticket.current) { setData(v.data); setCounts(c.data); } })
       .catch(e => { if (t === ticket.current) setError(getErrorMessage(e)); });
   };
-  useEffect(load, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, []);    
 
   const saveCount = async (e) => {
     e.preventDefault(); setError(''); setMsg('');

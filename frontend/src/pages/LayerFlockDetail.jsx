@@ -15,7 +15,6 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 export default function LayerFlockDetail() {
   const { id } = useParams();
   const [summary, setSummary] = useState(null);
-  const [costs, setCosts] = useState([]);
   const [entries, setEntries] = useState([]);
   const [showDaily, setShowDaily] = useState(false);
   const [daily, setDaily] = useState({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', egg_weight_g: '' });
@@ -39,10 +38,10 @@ export default function LayerFlockDetail() {
 
   const [prod, setProd] = useState(null);
   const load = () => {
-    Promise.all([layerAPI.flockSummary(id), layerAPI.flockCosts(id), layerAPI.dailyEntries({ flock: id }), layerAPI.flockProduction(id, prodShed),
+    Promise.all([layerAPI.flockSummary(id), layerAPI.dailyEntries({ flock: id }), layerAPI.flockProduction(id, prodShed),
       layerAPI.flock(id), layerAPI.sheds(), layerAPI.shedTransfers(id)])
-      .then(([s, c, e, p, f, sh, mv]) => {
-        setSummary(s.data); setCosts(c.data); setEntries(e.data); setProd(p.data);
+      .then(([s, e, p, f, sh, mv]) => {
+        setSummary(s.data); setEntries(e.data); setProd(p.data);
         setFlock(f.data); setFarmSheds(sh.data.filter(x => x.farm === f.data.farm && x.active)); setMoves(mv.data);
         setLoading(false);
       })

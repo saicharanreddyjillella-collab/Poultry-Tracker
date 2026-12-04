@@ -99,7 +99,7 @@ export default function FlockDetail() {
       try {
         const stockRes = await feedStockAPI.list(flockRes.data.farm);
         if (stockRes.data.length > 0) setFarmStock(stockRes.data[0]);
-      } catch {}
+      } catch { /* farm stock is optional on this page */ }
     } catch (err) {
       console.error('Flock load error:', err);
       setLoadError(err.response?.status === 404

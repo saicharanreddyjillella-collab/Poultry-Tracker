@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { auditAPI, getErrorMessage } from '../api/client';
 import { Chip, Panel } from '../components/ui';
 import { todayISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 const ACTION = { create: ['Added', 'ok'], update: ['Changed', 'info'], delete: ['Deleted', 'danger'],
   restore: ['Restored', 'info'], reverse: ['Reversed', 'warn'] };
@@ -21,12 +22,13 @@ export default function Activity({ app, title = 'Activity' }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
 
-  useEffect(() => {
+  useLoader((isCurrent) => {
     const today = todayISO();
     const params = { app, limit: 500, date_to: today,
       date_from: period === 'today' ? today : period === 'week' ? daysBefore(today, 6) : daysBefore(today, 29) };
     setRows(null); setError('');
-    auditAPI.list(params).then(r => setRows(r.data)).catch(e => { setError(getErrorMessage(e)); setRows([]); });
+    auditAPI.list(params).then(r => { if (isCurrent()) setRows(r.data); })
+      .catch(e => { if (isCurrent()) { setError(getErrorMessage(e)); setRows([]); } });
   }, [app, period]);
 
   const people = useMemo(() => [...new Set((rows || []).map(r => r.actor_name))].sort(), [rows]);

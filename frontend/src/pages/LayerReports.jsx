@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 
 import { accountingAPI } from '../api/client';
-import { Panel, StatTile } from '../components/ui';
+import { Panel } from '../components/ui';
 import { todayISO, monthStartISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 const BIZ = 'layer';
 const TABS = ['P&L', 'By flock', 'Balance Sheet', 'Cash Book', 'Trial Balance'];
@@ -19,7 +20,7 @@ export default function LayerReports() {
 
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
 
-  useEffect(() => {
+  useLoader(() => {
     setLoading(true);
     const p = { business: BIZ, from, to };
     const call =

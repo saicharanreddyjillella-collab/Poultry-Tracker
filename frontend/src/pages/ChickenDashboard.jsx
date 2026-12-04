@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { accountingAPI, inventoryAPI, chickenAPI, getErrorMessage } from '../api/client';
+import { accountingAPI, inventoryAPI, chickenAPI } from '../api/client';
 import brand from '../config/brand';
 import { todayISO, monthStartISO } from '../utils/dates';
 

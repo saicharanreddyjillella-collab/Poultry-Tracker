@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { chickenAPI } from '../api/client';
 import brand from '../config/brand';
 import { todayISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 export default function ChickenDaybook() {
   const [date, setDate] = useState(todayISO());
@@ -10,9 +11,10 @@ export default function ChickenDaybook() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
+  useLoader((isCurrent) => {
     setLoading(true);
-    chickenAPI.daybook({ date }).then(r => { setData(r.data); setLoading(false); }).catch(() => setLoading(false));
+    chickenAPI.daybook({ date }).then(r => { if (isCurrent()) { setData(r.data); setLoading(false); } })
+      .catch(() => { if (isCurrent()) setLoading(false); });
   }, [date]);
 
   const fmt = (n) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });

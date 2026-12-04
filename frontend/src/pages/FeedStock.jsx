@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { ReportSkeleton } from '../components/Skeletons';
 import { feedOrderAPI, feedStockAPI, feedRateAPI, feedTransferAPI, farmAPI, getErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -9,9 +9,10 @@ import { fmtDate } from '../utils/format';
 
 const ORDER_TONE = { pending: 'warn', sent: 'info', delivered: 'ok', cancelled: undefined };
 import useFeedTypes from '../utils/useFeedTypes';
+import useLoader from '../utils/useLoader';
 
 export default function FeedStock() {
-  const { isAdmin, isPlant, canEditFarm } = useAuth();
+  const { isAdmin, isPlant } = useAuth();
   const feedTypes = useFeedTypes();
   const firstFeed = feedTypes.active[0]?.key || '';
   const lastFeed = feedTypes.active[feedTypes.active.length - 1]?.key || '';
@@ -45,11 +46,11 @@ export default function FeedStock() {
       setFarms(farmsRes.data);
       setFeedRates(ratesRes.data);
       setTransfers(transfersRes.data);
-    } catch {}
+    } catch { /* a failed list leaves the page empty; the next load tries again */ }
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [filter]);
+  useLoader(() => load(), [filter]);
 
   const handleOrder = async (e) => {
     e.preventDefault(); setError('');

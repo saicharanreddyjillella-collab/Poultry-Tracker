@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { ReportSkeleton } from '../components/Skeletons';
 import { reportAPI } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -6,6 +6,7 @@ import ScopeSwitch from '../components/ScopeSwitch';
 import { useScope } from '../utils/useScope';
 import { Chip, Panel, StatTile } from '../components/ui';
 import { fmtDate } from '../utils/format';
+import useLoader from '../utils/useLoader';
 
 const VIEWS = [['monthly', 'Monthly'], ['tilldate', 'Till Date'], ['region', 'Region']];
 
@@ -42,7 +43,7 @@ export default function Reports() {
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [view, year, month, regionFilter, scope]);
+  useLoader(() => load(), [view, year, month, regionFilter, scope]);
 
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN') : '—';
   const fmtDec = (n) => n != null ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';

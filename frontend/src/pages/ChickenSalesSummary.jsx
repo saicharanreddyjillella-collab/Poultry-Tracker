@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { chickenAPI } from '../api/client';
 import brand from '../config/brand';
 import { todayISO, monthStartISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 
 export default function ChickenSalesSummary() {
@@ -13,9 +14,10 @@ export default function ChickenSalesSummary() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
+  useLoader((isCurrent) => {
     setLoading(true);
-    chickenAPI.salesSummary({ from, to }).then(r => { setData(r.data); setLoading(false); }).catch(() => setLoading(false));
+    chickenAPI.salesSummary({ from, to }).then(r => { if (isCurrent()) { setData(r.data); setLoading(false); } })
+      .catch(() => { if (isCurrent()) setLoading(false); });
   }, [from, to]);
 
   const fmt = (n) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });

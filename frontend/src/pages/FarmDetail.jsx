@@ -11,6 +11,7 @@ import { fmtDate } from '../utils/format';
 import DocumentsSection from '../components/DocumentsSection';
 import FarmPerformanceHistory from '../components/FarmPerformanceHistory';
 import { todayISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 export default function FarmDetail() {
   const { id } = useParams();
@@ -49,7 +50,7 @@ export default function FarmDetail() {
     }
   };
 
-  useEffect(() => { load(); }, [id]);
+  useLoader(() => load(), [id]);
   useEffect(() => { hatcheryAPI.list().then(r => setHatcheries(r.data.filter(h => h.active))).catch(() => {}); }, []);
 
   const handleCreateFlock = async (e) => {

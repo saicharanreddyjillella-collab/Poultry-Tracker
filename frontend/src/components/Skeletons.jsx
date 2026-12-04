@@ -7,7 +7,7 @@ export function SkeletonCard({ lines = 3 }) {
     <div className="skeleton-card">
       <SkeletonLine width="40%" height="1.2rem" />
       {Array.from({ length: lines - 1 }).map((_, i) => (
-        <SkeletonLine key={i} width={`${60 + Math.random() * 30}%`} />
+        <SkeletonLine key={i} width={`${60 + ((i * 37) % 30)}%`} />
       ))}
     </div>
   );

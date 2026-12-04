@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { accountingAPI } from '../api/client';
 import brand from '../config/brand';
+import useLoader from '../utils/useLoader';
 
 const BIZ = { business: 'chicken_center' };
 
@@ -39,7 +40,7 @@ export default function ChickenLedgers() {
     call.then(r => { setLedger(r.data); setLedgerLoading(false); }).catch(() => setLedgerLoading(false));
   };
 
-  useEffect(() => { if (selected) loadLedger(selected); }, [from, to]);
+  useLoader(() => { if (selected) loadLedger(selected); }, [from, to]);
 
   const q = search.toLowerCase();
   const matchParties = parties.filter(p => p.name.toLowerCase().includes(q) || (p.phone || '').includes(search));

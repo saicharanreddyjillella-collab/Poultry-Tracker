@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { documentAPI, getErrorMessage } from '../api/client';
+import useLoader from '../utils/useLoader';
 
 const DOC_TYPES = [
   ['agreement', 'Farmer Agreement'],
@@ -36,7 +37,7 @@ export default function DocumentsSection({ farmId, flockId, canEdit = true }) {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [farmId, flockId]);
+  useLoader(load, [farmId, flockId]);
 
   const resetForm = () => {
     setDocType('agreement'); setTitle(''); setNotes(''); setFile(null);

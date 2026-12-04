@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { chickenAPI, getErrorMessage } from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import brand from '../config/brand';
+import useLoader from '../utils/useLoader';
 
 const TABS = [
   { key: 'sale', label: 'Sales', fetch: () => chickenAPI.sales() },
@@ -24,11 +25,12 @@ export default function ChickenTransactions() {
   const tab = TABS.find(t => t.key === tabKey);
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—';
 
-  const load = () => {
+  const load = (isCurrent = () => true) => {
     setLoading(true); setError('');
-    tab.fetch().then(r => { setRows(r.data); setLoading(false); }).catch(e => { setError(getErrorMessage(e)); setLoading(false); });
+    tab.fetch().then(r => { if (isCurrent()) { setRows(r.data); setLoading(false); } })
+      .catch(e => { if (isCurrent()) { setError(getErrorMessage(e)); setLoading(false); } });
   };
-  useEffect(load, [tabKey]);
+  useLoader(load, [tabKey]);
 
   const doReverse = (id) => {
     setConfirm({

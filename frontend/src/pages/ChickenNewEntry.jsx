@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { accountingAPI, inventoryAPI, chickenAPI, getErrorMessage } from '../api/client';
 import brand from '../config/brand';
 import { todayISO } from '../utils/dates';
+import useLoader from '../utils/useLoader';
 
 const BIZ = { business: 'chicken_center' };
 const TABS = ['Sale', 'Purchase', 'Collection', 'Payment', 'Expense', 'Shrinkage'];
@@ -30,7 +31,7 @@ export default function ChickenNewEntry() {
   }, []);
 
   // Load pending bills for the chosen customer on the Collection tab.
-  useEffect(() => {
+  useLoader(() => {
     if (tab === 'Collection' && form.party) {
       chickenAPI.pendingBills({ party: form.party }).then(r => setPendingBills(r.data)).catch(() => setPendingBills(null));
     } else {
