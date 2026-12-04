@@ -12,6 +12,8 @@ import useLayerRules from '../utils/useLayerRules';
 import useEggGrades, { gradesPayload } from '../utils/useEggGrades';
 import GradeInputs from '../components/GradeInputs';
 import LayerEntryEditor from '../components/LayerEntryEditor';
+import ReasonDialog from '../components/ReasonDialog';
+import useApprovalSave from '../utils/useApprovalSave';
 import PendingChanges from '../components/PendingChanges';
 import { changeRequestAPI } from '../api/client';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -45,6 +47,8 @@ export default function LayerFlockDetail() {
   const wantReport = useRef(false);         // an active flock shows its report only once asked for
   const [closing, setClosing] = useState(false);
   const [closeDate, setCloseDate] = useState(todayISO());
+  const { run: saveWithApproval, dialogProps: reasonProps } = useApprovalSave();   // a back-dated entry asks for a reason
+  const [savingDaily, setSavingDaily] = useState(false);
 
   const [prod, setProd] = useState(null);
   const load = () => {
@@ -104,21 +108,26 @@ export default function LayerFlockDetail() {
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '0';
 
   const submitDaily = async (e) => {
-    e.preventDefault(); setError('');
+    e.preventDefault(); setError(''); setMsg('');
+    setSavingDaily(true);
     try {
-      await layerAPI.createDailyEntry({
+      const r = await saveWithApproval((extra) => layerAPI.createDailyEntry({
         flock: id, date: daily.date, ...(daily.shed ? { shed: Number(daily.shed) } : {}),
         ...(graded ? { grades: gradesPayload(dailyGrades) } : { eggs: parseInt(daily.eggs) || 0 }),
         broken: parseInt(daily.broken) || 0,
         feed_kg: parseFloat(daily.feed_kg) || 0,
         mortality: parseInt(daily.mortality) || 0, culls: parseInt(daily.culls) || 0,
         egg_weight_g: daily.egg_weight_g === '' ? null : daily.egg_weight_g,
-      });
+        ...extra,
+      }));
+      if (r.cancelled) { setSavingDaily(false); return; }
+      if (r.pending) setMsg('Sent to the owner for approval. Nothing changes until it is approved.');
       setShowDaily(false);
       setDaily({ date: todayISO(), shed: '', eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', egg_weight_g: '' });
       setDailyGrades({});
       load();
     } catch (err) { setError(errText(err)); }
+    setSavingDaily(false);
   };
 
   if (loading) return <p className="muted page">Loading…</p>;
@@ -186,7 +195,7 @@ export default function LayerFlockDetail() {
             </div>
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShowDaily(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary">Save Entry</button>
+              <button type="submit" className="btn btn-primary" disabled={savingDaily}>Save Entry</button>
             </div>
           </form>
         </Panel>
@@ -382,6 +391,7 @@ export default function LayerFlockDetail() {
           </div>
         ) : <p className="panel-body muted">No costs charged yet.</p>}
       </Panel>
+      <ReasonDialog {...reasonProps} title="Needs the owner's approval" />
       {closing && (
         <ConfirmModal open title="Close flock"
           message={<>Close {s.flock_name}? No birds are left in it. Its cost centre is retired and its figures are final; you can reopen it later.

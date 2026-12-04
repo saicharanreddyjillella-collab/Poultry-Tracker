@@ -9,7 +9,10 @@ from django.db import migrations
 # - how each collection was matched to egg-sale bills becomes the core's bill allocations;
 # - any flock cost that never got tagged to the flock's cost centre is added as a charge to the
 #   flock (with its offset, so the business P&L doesn't change).
-USED = {'FEED': 'FEEDUSED'}
+# FEED is feed; medicine, vaccine and premix are medicine; chicks, labour, overhead and the rest are
+# "other costs" (own account) — they must not be labelled as medicine.
+USED = {'FEED': 'FEEDUSED', 'MEDICINE': 'MEDUSED', 'VACCINE': 'MEDUSED', 'PREMIX': 'MEDUSED'}
+OTHER = 'OTHERUSED'
 
 
 def carry_over(apps, schema_editor):
@@ -28,6 +31,9 @@ def carry_over(apps, schema_editor):
     acc = {x.code: x for x in Account.objects.filter(code__in=['FEEDUSED', 'MEDUSED', 'STOCKUSED'])}
     if len(acc) < 3:
         return
+    acc[OTHER], _ = Account.objects.get_or_create(
+        code=OTHER, defaults={'name': 'Other costs charged to flocks', 'type': 'EXPENSE', 'business': 'layer',
+                              'pnl_group': 'FLOCK'})
     for fc in FlockCost.objects.exclude(voucher=None).filter(voucher__is_reversed=False):
         centre = CostCentre.objects.filter(source_module='layer.flock', source_ref=str(fc.flock_id)).first()
         if centre is None:
@@ -38,8 +44,8 @@ def carry_over(apps, schema_editor):
                    Decimal('0'))
         gap = want - have
         if gap > 0 and not Entry.objects.filter(voucher_id=fc.voucher_id, cost_centre=centre,
-                                               account__code__in=['FEEDUSED', 'MEDUSED']).exists():
-            Entry.objects.create(voucher_id=fc.voucher_id, account=acc[USED.get(fc.category, 'MEDUSED')],
+                                               account__code__in=['FEEDUSED', 'MEDUSED', OTHER]).exists():
+            Entry.objects.create(voucher_id=fc.voucher_id, account=acc[USED.get(fc.category, OTHER)],
                                  debit=gap, credit=Decimal('0'), cost_centre=centre)
             Entry.objects.create(voucher_id=fc.voucher_id, account=acc['STOCKUSED'],
                                  debit=Decimal('0'), credit=gap)

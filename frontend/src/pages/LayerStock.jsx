@@ -36,7 +36,7 @@ export default function LayerStock() {
     e.preventDefault(); setError(''); setMsg('');
     try {
       const r = await inventoryAPI.postCount({ business: BIZ, date: countDate, note,
-        counts: Object.entries(counted).filter(([, v]) => v !== '').map(([item, v]) => ({ item: Number(item), counted: v })) });
+        counts: Object.entries(counted).filter(([, v]) => v !== '').map(([item, v]) => ({ item: Number(item), counted: String(v).replace(/,/g, '').trim() })) });
       const dv = Number(r.data.difference_value);
       setMsg(dv ? `Count saved. Difference ₹${fmtNum(Math.abs(dv), 2)} ${dv < 0 ? 'short' : 'over'} at average cost.` : 'Count saved. Everything matched.');
       setCounting(false); setCounted({}); setNote('');
@@ -48,7 +48,7 @@ export default function LayerStock() {
     setError(''); setMsg('');
     const v = levels[row.item_id];
     try {
-      await inventoryAPI.patchItem(row.item_id, { reorder_level: v === '' ? null : v });
+      await inventoryAPI.patchItem(row.item_id, { reorder_level: v === '' ? null : String(v).replace(/,/g, '').trim() });
       setLevels(l => { const n = { ...l }; delete n[row.item_id]; return n; });
       setMsg(`Reorder level saved for ${row.name}.`);
       load();
@@ -116,7 +116,7 @@ export default function LayerStock() {
                             {isAdmin ? (
                               <span className="reorder-edit">
                                 <input aria-label={`Reorder level ${r.name}`} inputMode="decimal" className="r count-input" placeholder="—"
-                                  value={levels[r.item_id] ?? (r.reorder_level != null ? qtyFmt(r.reorder_level) : '')}
+                                  value={levels[r.item_id] ?? (r.reorder_level != null ? String(Number(r.reorder_level)) : '')}
                                   onChange={e => setLevels({ ...levels, [r.item_id]: e.target.value })} />
                                 {levels[r.item_id] !== undefined && <button type="button" className="btn btn-secondary btn-sm" onClick={() => saveLevel(r)}>Save</button>}
                               </span>

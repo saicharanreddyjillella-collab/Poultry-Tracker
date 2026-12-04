@@ -13,6 +13,7 @@ sale, purchase and payment is in one set of accounts with the other businesses.
 | Correct an entry inside the edit window (default 3 days) | ✓ | ✓ |
 | Correct an older entry | ✓ | asks — needs a reason and the owner's approval |
 | Settings (switches, alert margins, edit window), sheds, egg grades, cost centres | ✓ | — (reads lists) |
+| Place, edit or delete a flock or farm (a flock with entries, sales or costs can't be deleted; its birds can't change once entries exist — correct with deaths or culls) | ✓ | — (reads) |
 | Credit limits and days; allow a sale over the limit | ✓ | — |
 | Reverse a transaction, cancel an invoice, close / reopen a flock, day close, activity log | ✓ | — |
 
@@ -80,7 +81,7 @@ business total doesn't change; feed batches only move stock.
 
 ## A flock's life
 
-1. **Place** it (Flocks → + Flock): birds, date, age when placed, sheds if used.
+1. **Place** it (owner: Flocks → + Flock): birds, date, age when placed, sheds if used.
 2. **Every day**: the daily entry (phone). Feed and medicine go to it from Sales & purchases.
 3. **Sell eggs** (Sales & purchases → Egg Sale) — an invoice each time; collect money against it.
 4. **Watch** Today's alerts and the flock's weekly production.

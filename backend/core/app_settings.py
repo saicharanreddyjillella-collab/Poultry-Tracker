@@ -61,6 +61,19 @@ SETTINGS = {
 }
 
 
+# Apps can refuse a change that would leave their records inconsistent: {key: [fn(old, new) -> message or None]}.
+# Registered at start-up (e.g. layer_farm/apps.py: "track by shed" can't go off while a flock is split).
+GUARDS = {}
+
+
+def guard_problem(key, old, new):
+    for fn in GUARDS.get(key, ()):
+        msg = fn(old, new)
+        if msg:
+            return msg
+    return None
+
+
 def app_of(key):
     return SETTINGS[key].get('app', 'feeds')
 

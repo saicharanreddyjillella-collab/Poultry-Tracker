@@ -3,6 +3,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from django.db.models import ProtectedError
+from rest_framework.exceptions import PermissionDenied, ValidationError
+
+from core.app_access import is_owner
 from core.edit_window import EditWindowMixin
 from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, DailyEntry, EggGrade
 from ..serializers import (
@@ -11,10 +15,25 @@ from ..serializers import (
 )
 
 
-class FarmViewSet(viewsets.ModelViewSet):
+class OwnerWritesMixin:
+    """Placing, editing and deleting (flocks, farms) is the owner's; everyone with Layer access can read.
+    Enforced here, not in core/app_access.py URL rules, so it holds for any route to the viewset."""
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.action in ('create', 'update', 'partial_update', 'destroy') and not is_owner(request.user):
+            raise PermissionDenied('Only the owner can do this.')
+
+
+class FarmViewSet(OwnerWritesMixin, viewsets.ModelViewSet):
     queryset = LayerFarm.objects.all()
     serializer_class = LayerFarmSerializer
     permission_classes = [IsAuthenticated]
+
+    def perform_destroy(self, instance):
+        if instance.flocks.exists() or instance.sheds.exists():
+            raise ValidationError({'detail': f'{instance.name} has flocks or sheds — mark it not in use instead.'})
+        instance.delete()
 
 
 class ShedViewSet(viewsets.ModelViewSet):
@@ -25,7 +44,8 @@ class ShedViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         from rest_framework.exceptions import ValidationError
-        if instance.placements.exists() or instance.daily_entries.exists() or instance.transfers_in.exists():
+        if (instance.placements.exists() or instance.daily_entries.exists() or instance.transfers_in.exists()
+                or instance.transfers_out.exists() or instance.bird_sales.exists()):
             raise ValidationError({'detail': f'{instance.name} has flocks in its history — mark it not in use instead.'})
         instance.delete()
 
@@ -58,8 +78,16 @@ class ShedTransferViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
+    def perform_destroy(self, instance):
+        """Undoing a move must not leave the shed it moved birds into with fewer than none."""
+        left = instance.flock.shed_birds().get(instance.to_shed_id, 0) - instance.birds
+        if left < 0:
+            raise ValidationError({'detail': f'{instance.to_shed.name} no longer has those {instance.birds} birds '
+                                             '(deaths, sales or later moves) — this move can\'t be undone.'})
+        instance.delete()
 
-class FlockViewSet(viewsets.ModelViewSet):
+
+class FlockViewSet(OwnerWritesMixin, viewsets.ModelViewSet):
     queryset = LayerFlock.objects.select_related('farm').prefetch_related('placements', 'shed_transfers').all()
     serializer_class = LayerFlockSerializer
     permission_classes = [IsAuthenticated]
@@ -76,6 +104,21 @@ class FlockViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+
+    def perform_destroy(self, instance):
+        """A flock with any history stays: deleting it would wipe its entries and leave money
+        in the books tagged to nothing. (Wrong flock placed by mistake — nothing on it yet — can go.)"""
+        from accounting.models import Entry
+        c = instance.cost_centre()
+        if (instance.daily_entries.exists() or instance.bird_sales.exists() or instance.egg_sales.exists()
+                or instance.feed_transfers.exists() or instance.applications.exists()
+                or (c is not None and Entry.objects.filter(cost_centre=c).exists())):
+            raise ValidationError({'detail': f"{instance.name} has entries, sales or costs recorded — it can't be deleted. "
+                                             "Close it instead."})
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise ValidationError({'detail': f"{instance.name} has records tied to it — it can't be deleted."})
 
 
 class DailyEntryViewSet(EditWindowMixin, viewsets.ModelViewSet):

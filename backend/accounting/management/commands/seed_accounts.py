@@ -35,6 +35,7 @@ DEFAULT_ACCOUNTS = [
     ('FEEDUSED', 'Feed used by flocks', 'EXPENSE', False, 'layer'),
     ('MEDUSED', 'Medicine, vaccine and premix used by flocks', 'EXPENSE', False, 'layer'),
     ('STOCKUSED', 'Stock charged to flocks (offset)', 'EXPENSE', False, 'layer'),
+    ('OTHERUSED', 'Other costs charged to flocks', 'EXPENSE', False, 'layer'),
 
     ('PURCHASES', 'Purchases', 'EXPENSE', False, 'chicken_center'),
     ('RAWPUR', 'Raw Material Purchases', 'EXPENSE', False, 'feeds'),
@@ -58,7 +59,7 @@ DEFAULT_ACCOUNTS = [
 
 
 COGS = {'PURCHASES', 'RAWPUR', 'PREMIXPUR', 'MEDPUR', 'VACCINEPUR', 'CHICKPUR'}
-FLOCK_CHARGES = {'FEEDUSED', 'MEDUSED', 'STOCKUSED'}
+FLOCK_CHARGES = {'FEEDUSED', 'MEDUSED', 'STOCKUSED', 'OTHERUSED'}
 
 
 def pnl_group(code):

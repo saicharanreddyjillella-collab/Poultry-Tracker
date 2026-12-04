@@ -76,6 +76,11 @@ def post_count(*, business, date, counts, user=None, note=''):
         raise ValidationError("Count at least one item.")
     if not date:
         raise ValidationError("A date is needed.")
+    # Refuse a count dated in closed books up front (record_movement checks each line too, but a
+    # count with no differences would otherwise still be saved inside the closed period).
+    import datetime as dt
+    from accounting.services.posting import _check_not_locked
+    _check_not_locked(business, dt.date.fromisoformat(date) if isinstance(date, str) else date)
     sc = StockCount.objects.create(business=business, date=date, note=note, created_by=user)
     for c in counts:
         item, counted = c['item'], Decimal(str(c['counted']))

@@ -18,7 +18,9 @@ ALLOWED_WHILE_TEMPORARY = (
 # inventory books: the admin, plus people given a role in that app (core/app_access.py).
 # Feeds supervisors and the feed mill must not read or change another business's
 # sales, payments or P&L.
-ADMIN_ONLY_PREFIXES = ('/api/chicken/', '/api/layer/', '/api/accounting/', '/api/inventory/')
+# '/api/invoicing/' is here too: without it any signed-in Feeds user could list or create invoices
+# of any business, because the gate in app_access never ran for that prefix.
+ADMIN_ONLY_PREFIXES = ('/api/chicken/', '/api/layer/', '/api/accounting/', '/api/inventory/', '/api/invoicing/')
 
 
 # Company feed prices: admin and the feed mill only — not supervisors.

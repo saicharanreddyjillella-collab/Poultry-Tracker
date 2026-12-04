@@ -12,6 +12,7 @@ const TABS = ['Purchase', 'Feed → Flock', 'Apply', 'Egg Sale', 'Collection', '
 const MODES = ['CASH', 'UPI', 'BANK'];
 const EXPENSE_HEADS = ['LABOUR', 'ELECTRICITY', 'FUEL', 'TRANSPORT', 'RENT', 'MISC'];
 const PURCHASE_KINDS = [['RAW', 'Raw Material'], ['PREMIX', 'Premix'], ['MEDICINE', 'Medicine'], ['VACCINE', 'Vaccine'], ['CHICK', 'Chicks']];
+const n = (v) => (v == null ? v : String(v).replace(/,/g, '').trim());   // "1,500" → "1500"
 const APPLY_KINDS = [['MEDICINE', 'Medicine'], ['VACCINE', 'Vaccine'], ['PREMIX', 'Premix']];
 
 export default function LayerNewEntry() {
@@ -53,10 +54,10 @@ export default function LayerNewEntry() {
     accountingAPI.openItems(form.party, billSide).then(r => setBillsFor({ key, data: r.data })).catch(() => {});
   };
   useEffect(loadBills, [billKey]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const againstList = () => Object.entries(against).filter(([, v]) => Number(v) > 0).map(([bill, amount]) => ({ bill: Number(bill), amount }));
-  const pickedTotal = Object.values(against).reduce((t, v) => t + (Number(v) || 0), 0);
+  const againstList = () => Object.entries(against).filter(([, v]) => Number(n(v)) > 0).map(([bill, amount]) => ({ bill: Number(bill), amount: n(amount) }));
+  const pickedTotal = Object.values(against).reduce((t, v) => t + (Number(n(v)) || 0), 0);
   const set = (k, v) => { if (k === 'party') setAgainst({}); setForm(f => ({ ...f, [k]: v })); };
-  const reset = () => setForm({ date: form.date, mode: 'CASH', account_code: 'LABOUR', kind: form.kind, split_across_flocks: true });
+  const reset = () => setForm({ date: todayISO(), mode: 'CASH', account_code: 'LABOUR', kind: form.kind, split_across_flocks: true });
 
   const feedItems = items; // everything is a stock item
 
@@ -65,23 +66,23 @@ export default function LayerNewEntry() {
     try {
       let res;
       if (tab === 'Purchase') {
-        const body = { vendor: form.vendor, kind: form.kind, date: form.date, qty: form.qty, rate: form.rate, note: form.note || '', bill_no: form.bill_no || '' };
+        const body = { vendor: form.vendor, kind: form.kind, date: form.date, qty: n(form.qty), rate: n(form.rate), note: form.note || '', bill_no: form.bill_no || '' };
         if (form.kind === 'CHICK') body.flock = form.flock;
         else { body.item = form.item; body.unit = form.unit; }
         res = await layerAPI.createPurchase(body);
       } else if (tab === 'Feed → Flock') {
-        res = await layerAPI.sendFeedToFlock({ flock: form.flock, feed_item: form.feed_item, date: form.date, qty_kg: form.qty_kg, cost_per_kg: form.cost_per_kg || undefined, note: form.note || '' });
+        res = await layerAPI.sendFeedToFlock({ flock: form.flock, feed_item: form.feed_item, date: form.date, qty_kg: n(form.qty_kg), cost_per_kg: n(form.cost_per_kg) || undefined, note: form.note || '' });
       } else if (tab === 'Apply') {
-        res = await layerAPI.createApplication({ flock: form.flock, kind: form.apply_kind || 'MEDICINE', date: form.date, amount: form.amount, item: form.item || undefined, qty: form.qty || 0, note: form.note || '' });
+        res = await layerAPI.createApplication({ flock: form.flock, kind: form.apply_kind || 'MEDICINE', date: form.date, amount: n(form.amount), item: form.item || undefined, qty: n(form.qty) || 0, note: form.note || '' });
       } else if (tab === 'Egg Sale') {
-        res = await layerAPI.createEggSale({ party: form.party, flock: form.flock, date: form.date, trays: form.trays, rate_per_tray: form.rate_per_tray, note: form.note || '',
+        res = await layerAPI.createEggSale({ party: form.party, flock: form.flock, date: form.date, trays: n(form.trays), rate_per_tray: n(form.rate_per_tray), note: form.note || '',
           ...(grades?.length ? { grade: form.grade || null } : {}), ...(overLimit ? { allow_over_limit: true } : {}) });
       } else if (tab === 'Collection') {
-        res = await layerAPI.createCollection({ party: form.party, date: form.date, amount: form.amount, mode: form.mode, note: form.note || '', against: againstList() });
+        res = await layerAPI.createCollection({ party: form.party, date: form.date, amount: n(form.amount), mode: form.mode, note: form.note || '', against: againstList() });
       } else if (tab === 'Payment') {
-        res = await layerAPI.createPayment({ party: form.party, date: form.date, amount: form.amount, mode: form.mode, note: form.note || '', against: againstList() });
+        res = await layerAPI.createPayment({ party: form.party, date: form.date, amount: n(form.amount), mode: form.mode, note: form.note || '', against: againstList() });
       } else if (tab === 'Expense') {
-        res = await layerAPI.createExpense({ date: form.date, account_code: form.account_code, amount: form.amount, mode: form.mode, split_across_flocks: form.split_across_flocks, flock: form.split_across_flocks ? undefined : form.flock, note: form.note || '' });
+        res = await layerAPI.createExpense({ date: form.date, account_code: form.account_code, amount: n(form.amount), mode: form.mode, split_across_flocks: form.split_across_flocks, flock: form.split_across_flocks ? undefined : form.flock, note: form.note || '' });
       }
       let msg = `${tab} saved${res?.data?.invoice_number ? ` — ${res.data.invoice_number}` : ''}.`;
       if ((tab === 'Egg Sale' || tab === 'Collection') && res?.data?.whatsapp_status) msg += ` WhatsApp: ${res.data.whatsapp_status}.`;
@@ -101,10 +102,10 @@ export default function LayerNewEntry() {
     </div>
   );
 
-  const itemSelect = () => (
+  const itemSelect = (required = false) => (
     <div className="form-group">
-      <label>Item</label>
-      <select value={form.item || ''} onChange={e => set('item', e.target.value)}>
+      <label>Item{required ? ' *' : ''}</label>
+      <select value={form.item || ''} onChange={e => set('item', e.target.value)} required={required}>
         <option value="">Select item…</option>
         {items.map(it => <option key={it.id} value={it.id}>{it.name} ({it.base_unit_symbol})</option>)}
       </select>
@@ -154,7 +155,7 @@ export default function LayerNewEntry() {
             </div>
             {form.kind === 'CHICK' ? flockSelect() : (
               <div className="form-row">
-                {itemSelect()}
+                {itemSelect(true)}
                 <div className="form-group">
                   <label>Unit</label>
                   <select value={form.unit || ''} onChange={e => set('unit', e.target.value)}>
@@ -231,7 +232,7 @@ export default function LayerNewEntry() {
               <div className="form-group"><label>Trays (30 eggs) *</label><input type="text" inputMode="decimal" value={form.trays || ''} onChange={e => set('trays', e.target.value)} required /></div>
               <div className="form-group"><label>Rate / tray *</label><input type="text" inputMode="decimal" value={form.rate_per_tray || ''} onChange={e => set('rate_per_tray', e.target.value)} required /></div>
             </div>
-            {form.trays && form.rate_per_tray && <p className="farm-meta">Amount: <strong>₹{(Number(form.trays) * Number(form.rate_per_tray)).toLocaleString('en-IN')}</strong></p>}
+            {form.trays && form.rate_per_tray && <p className="farm-meta">Amount: <strong>₹{(Number(n(form.trays)) * Number(n(form.rate_per_tray))).toLocaleString('en-IN')}</strong></p>}
             {isAdmin && /credit limit/.test(error) && (
               <label className="toggle-label"><input type="checkbox" checked={overLimit} onChange={e => setOverLimit(e.target.checked)} /> Allow this sale over the credit limit</label>
             )}
@@ -261,7 +262,7 @@ export default function LayerNewEntry() {
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAgainst({ ...against, [b.voucher_id]: String(b.due) })}>Full</button>
                   </div>
                 ))}
-                {pickedTotal > 0 && <p className={`small ${form.amount && pickedTotal > Number(form.amount) ? 'tone-danger' : 'muted'}`}>Set against ₹{fmtNum(pickedTotal)}{form.amount ? ` of ₹${fmtNum(form.amount)}` : ''}</p>}
+                {pickedTotal > 0 && <p className={`small ${form.amount && pickedTotal > Number(n(form.amount)) ? 'tone-danger' : 'muted'}`}>Set against ₹{fmtNum(pickedTotal)}{form.amount ? ` of ₹${fmtNum(form.amount)}` : ''}</p>}
               </fieldset>
             )}
             {bills && Number(bills.total) !== 0 && <p className="farm-meta">{tab === 'Collection' ? 'Owes' : 'We owe'} ₹{fmtNum(bills.total)}{Number(bills.advance) ? ` (₹${fmtNum(bills.advance)} advance)` : ''}</p>}

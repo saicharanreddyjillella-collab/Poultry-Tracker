@@ -56,6 +56,8 @@ def test_old_layer_records_carry_into_the_books():
     FlockCost.objects.create(flock=b, date=TODAY, category='FEED', amount=250, voucher=feed)
     odd = voucher('layer.expense', [('LABOUR', 60, 0), ('MISC', 40, 0), ('CASH', 0, 100)])   # two cost lines: not taggable
     FlockCost.objects.create(flock=a, date=TODAY, category='OVERHEAD', amount=100, voucher=odd)
+    med = voucher('layer.expense', [('LABOUR', 30, 0), ('MISC', 20, 0), ('CASH', 0, 50)])
+    FlockCost.objects.create(flock=b, date=TODAY, category='MEDICINE', amount=50, voucher=med)
     s1 = voucher('layer.eggsale', [('DEBTORS', 1000, 0), ('EGGSALES', 0, 1000)])
     s2 = voucher('layer.eggsale', [('DEBTORS', 500, 0), ('EGGSALES', 0, 500)])
     e1 = EggSale.objects.create(party=trader, flock=a, date=TODAY, trays=10, rate_per_tray=100, amount=1000, voucher=s1)
@@ -70,9 +72,19 @@ def test_old_layer_records_carry_into_the_books():
     from accounting.services import open_items
     from layer_farm.models import LayerFlock
     fa, fb = LayerFlock.objects.get(name='Batch-A'), LayerFlock.objects.get(name='Batch-B')
-    assert fb.total_cost == Decimal('350')                     # 100 labour share + 250 feed
+    assert fb.total_cost == Decimal('400')                     # 100 labour share + 250 feed + 50 medicine
     assert fa.total_cost == Decimal('400')                     # 300 labour share + the untaggable 100
     assert fa.income == Decimal('1500')
+    # Untagged costs land on the right account: chicks/labour/overhead are NOT labelled as medicine.
+    from accounting.models import Entry
+    used = lambda v: set(Entry.objects.filter(voucher_id=v.id, cost_centre__isnull=False, account__type='EXPENSE',
+                                              account__code__in=['FEEDUSED', 'MEDUSED', 'OTHERUSED'])
+                         .values_list('account__code', flat=True))
+    assert used(odd) == {'OTHERUSED'}
+    assert used(med) == {'MEDUSED'}
+    from accounting.models import Account as Acc
+    other = Acc.objects.get(code='OTHERUSED')
+    assert (other.type, other.business, other.pnl_group) == ('EXPENSE', 'layer', 'FLOCK')
     o = open_items(P.objects.get(name='Trader'))
     assert [(b['voucher_id'], b['due']) for b in o['bills']] == [(s1.id, Decimal('1000'))]   # matching kept
     call_command('migrate', verbosity=0)                       # leave the database at the latest

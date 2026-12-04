@@ -115,10 +115,54 @@ export default function LayerReports() {
                     ) : null}
                   </tbody>
                   <tfoot><tr className="row-total"><td>Net profit</td><td /><td />
-                    <td className="r num">₹{fmt((data.rows || []).reduce((t, r) => t + Number(r.profit), Number(data.untagged?.profit || 0)))}</td></tr></tfoot>
+                    <td className="r num">₹{fmt((data.rows || []).filter(r => r.parent == null).reduce((t, r) => t + Number(r.profit), Number(data.untagged?.profit || 0)))}</td></tr></tfoot>
                 </table>
               </div>
             </Panel>
+          )}
+
+          {tab === 'Balance Sheet' && (
+            <Panel title="Balance sheet" actions={<span className={`small ${data.balanced ? 'tone-ok' : 'tone-danger'}`}>{data.balanced ? 'Balanced' : 'Not balanced'}</span>}>
+              <div className="table-wrapper">
+                <table className="data-table" aria-label="Balance sheet">
+                  <tbody>
+                    <tr><th colSpan={2}>Assets</th></tr>
+                    {data.assets?.length ? data.assets.map((r, i) => <tr key={`a${i}`}><td>{r.name}</td><td className="r num">₹{fmt(r.amount)}</td></tr>) : <tr><td className="muted">None</td><td className="r num">₹0.00</td></tr>}
+                    <tr className="row-total"><td>Total assets</td><td className="r num">₹{fmt(data.total_assets)}</td></tr>
+                    <tr><th colSpan={2}>Liabilities</th></tr>
+                    {data.liabilities?.length ? data.liabilities.map((r, i) => <tr key={`l${i}`}><td>{r.name}</td><td className="r num">₹{fmt(r.amount)}</td></tr>) : <tr><td className="muted">None</td><td className="r num">₹0.00</td></tr>}
+                    <tr className="row-total"><td>Total liabilities</td><td className="r num">₹{fmt(data.total_liabilities)}</td></tr>
+                    <tr><th colSpan={2}>Equity</th></tr>
+                    {data.equity?.length ? data.equity.map((r, i) => <tr key={`e${i}`}><td>{r.name}</td><td className="r num">₹{fmt(r.amount)}</td></tr>) : <tr><td className="muted">None</td><td className="r num">₹0.00</td></tr>}
+                    <tr className="row-total"><td>Total equity</td><td className="r num">₹{fmt(data.total_equity)}</td></tr>
+                  </tbody>
+                  <tfoot>
+                    <tr className="row-total"><td>Liabilities + equity</td><td className="r num">₹{fmt(data.total_liab_equity)}</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            </Panel>
+          )}
+
+          {tab === 'Cash Book' && (
+            <div aria-label="Cash book">
+              {Object.entries(data).length === 0 ? <Panel label="Cash book"><p className="panel-body muted">No cash or bank accounts.</p></Panel> : null}
+              {Object.entries(data).map(([code, cb]) => (
+                <Panel key={code} title={cb.account} actions={<span className="muted small">{code}</span>}>
+                  <div className="table-wrapper">
+                    <table className="data-table" aria-label={`Cash book ${cb.account}`}>
+                      <thead><tr><th>Opening</th><th className="r">Received</th><th className="r">Paid</th><th className="r">Closing</th></tr></thead>
+                      <tbody><tr>
+                        <td className="num">₹{fmt(cb.opening)}</td>
+                        <td className="r num tone-ok">₹{fmt(cb.receipts)}</td>
+                        <td className="r num">₹{fmt(cb.payments)}</td>
+                        <td className="r num"><strong>₹{fmt(cb.closing)}</strong></td>
+                      </tr></tbody>
+                    </table>
+                  </div>
+                </Panel>
+              ))}
+            </div>
           )}
 
           {tab === 'Trial Balance' && (

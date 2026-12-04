@@ -17,14 +17,20 @@ PERIODIC_STOCK = set(filter(None, os.environ.get('PERIODIC_STOCK_BUSINESSES', 'l
 
 
 def closing_stock(business, upto):
-    if not business or business not in PERIODIC_STOCK or STOCK_VALUER is None:
+    """Stock value at a date. business=None (the owner's combined books) adds up every business
+    that carries stock — otherwise the combined P&L would count their purchases but not their stock."""
+    if STOCK_VALUER is None:
+        return Decimal('0')
+    if not business:
+        return sum((closing_stock(b, upto) for b in sorted(PERIODIC_STOCK)), Decimal('0'))
+    if business not in PERIODIC_STOCK:
         return Decimal('0')
     return Decimal(STOCK_VALUER(business, upto))
 
 
 def _stock_change(business, date_from, date_to):
-    """(opening, closing) stock value for a period."""
-    if not business or business not in PERIODIC_STOCK or STOCK_VALUER is None:
+    """(opening, closing) stock value for a period (all stock-carrying businesses when none is named)."""
+    if STOCK_VALUER is None:
         return Decimal('0'), Decimal('0')
     return closing_stock(business, date_from - timedelta(days=1)), closing_stock(business, date_to)
 
@@ -296,7 +302,10 @@ def cost_centre_report(business, date_from=None, date_to=None):
     """Profit per cost centre (C12): revenue less costs tagged to it (a flock: its egg sales less
     chicks, feed and medicine it used, and its share of expenses). A centre's figures include its
     children's. What isn't tagged — shared costs, stock bought but not yet used, stock differences —
-    is one 'shared' row; all rows add up to the P&L's net profit."""
+    is one 'shared' row; all rows add up to the P&L's net profit.
+
+    Nested centres: a parent's row already includes its children's, so don't add every row. Each row
+    says 'top_level' (no parent); the business total = the top-level rows + the untagged row."""
     from ..models import CostCentre
     qs = Entry.objects.filter(voucher__business=business, voucher__is_reversed=False,
                               voucher__reverses__isnull=True)
@@ -328,16 +337,20 @@ def cost_centre_report(business, date_from=None, date_to=None):
     for c in centres:
         inc, cost = total(c)
         if inc or cost or c.active:
-            rows.append({'id': c.id, 'name': c.name, 'kind': c.kind, 'parent': c.parent_id, 'active': c.active,
+            rows.append({'id': c.id, 'name': c.name, 'kind': c.kind, 'parent': c.parent_id, 'top_level': c.parent_id is None, 'active': c.active,
                          'source_module': c.source_module, 'source_ref': c.source_ref,
                          'income': inc, 'cost': cost, 'profit': inc - cost})
     inc, cost = sums.get(None, [Decimal('0'), Decimal('0')])
     # Stock bought but not yet charged to a flock sits in stock, not in anyone's cost: take the
     # period's stock change off the shared row so all rows add up to the P&L's net profit.
-    if date_from and date_to:
-        opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
+    # Whenever a start date is given, opening stock is what was on hand the day before it and closing
+    # is at the end date (today if none); with no start the period begins at the first entry, opening 0.
+    if date_from:
+        from django.utils import timezone
+        opening = closing_stock(business, _as_date(date_from) - timedelta(days=1))
+        closing = closing_stock(business, _as_date(date_to) if date_to else timezone.localdate())
     else:
-        opening, closing = Decimal('0'), closing_stock(business, date_to)
+        opening, closing = Decimal('0'), closing_stock(business, _as_date(date_to) if date_to else None)
     cost -= closing - opening
     untagged = {'income': inc, 'cost': cost, 'profit': inc - cost}
     rows.sort(key=lambda r: (not r['active'], r['name']))

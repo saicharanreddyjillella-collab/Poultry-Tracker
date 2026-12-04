@@ -6,7 +6,7 @@ from django.db.models import Avg, Sum
 from django.utils import timezone
 
 # Friendlier names for the flock's money lines (else the account's own name is shown).
-COST_NAMES = {'CHICKPUR': 'Chicks', 'FEEDUSED': 'Feed', 'MEDUSED': 'Medicine, vaccine, premix'}
+COST_NAMES = {'CHICKPUR': 'Chicks', 'FEEDUSED': 'Feed', 'MEDUSED': 'Medicine, vaccine, premix', 'OTHERUSED': 'Other costs'}
 INCOME_NAMES = {'CULLSALES': 'Spent hens', 'EGGSALES': 'Eggs'}
 
 

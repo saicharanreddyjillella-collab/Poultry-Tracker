@@ -7,6 +7,7 @@ business module passes that voucher to link them. This app may read accounting
 (to link a voucher) but accounting never imports inventory — the dependency
 points one way only.
 """
+import datetime as dt
 from decimal import Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -32,12 +33,37 @@ def record_movement(*, item, mtype, qty, unit, date, business='chicken_center',
     if qty < 0:
         raise ValidationError("Stock quantity cannot be negative.")
 
-    # Convert to base unit of the item. If the entered unit is the item's own
-    # base unit, no conversion; otherwise apply its factor_to_base.
-    if unit.id == item.base_unit_id:
+    # A stock movement is part of the business's books (closing stock moves the P&L), so it obeys the
+    # same book lock as a voucher: nothing dated on or before the closed-through date.
+    if isinstance(date, str):
+        try:
+            check_date = dt.date.fromisoformat(date)
+        except ValueError:
+            raise ValidationError("Date should be YYYY-MM-DD.")
+    else:
+        check_date = date
+    if check_date is not None:
+        from accounting.services.posting import _check_not_locked
+        _check_not_locked(business, check_date)
+
+    # Convert to the item's base unit through a common root unit. Two units can only be converted
+    # if they belong to the same family (kg and bag-of-50-kg yes; kg and bags-as-their-own-unit
+    # no). Without this check a bag item bought as "100 kg" was silently recorded as 100 bags.
+    def root(u):
+        return u.base_unit or u
+
+    def factor(u):                       # how many root units one of u is
+        return u.factor_to_base if u.base_unit_id else Decimal('1')
+
+    base_unit = item.base_unit
+    if root(unit).id != root(base_unit).id:
+        raise ValidationError(
+            f"{item.name} is counted in {base_unit.symbol}; {unit.symbol} cannot be converted to it "
+            f"(different kinds of unit).")
+    if unit.id == base_unit.id:
         base_qty = qty
     else:
-        base_qty = qty * unit.factor_to_base
+        base_qty = (qty * factor(unit) / factor(base_unit)).quantize(Decimal('0.001'))
 
     if mtype in IN_TYPES:
         qty_in, qty_out = base_qty, Decimal('0')

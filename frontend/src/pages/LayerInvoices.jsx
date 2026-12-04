@@ -14,7 +14,8 @@ const SALE_HEADS = [['CULLSALES', 'Cull / spent hens'], ['MANURESALES', 'Manure'
 const BILL_HEADS = [['MEDPUR', 'Medicine'], ['VACCINEPUR', 'Vaccine'], ['PREMIXPUR', 'Premix'], ['RAWPUR', 'Raw material'],
   ['TRANSPORT', 'Transport'], ['ELECTRICITY', 'Electricity'], ['MISC', 'Other']];
 const blankLine = (kind) => ({ description: '', qty: '', unit_label: '', rate: '', discount: '', account: kind === 'SALE' ? 'CULLSALES' : 'MEDPUR' });
-const lineAmount = (l) => Math.max((Number(l.qty) || 0) * (Number(l.rate) || 0) - (Number(l.discount) || 0), 0);
+const raw = (v) => String(v ?? '').replace(/,/g, '').trim();      // "1,500" → "1500"
+const lineAmount = (l) => Math.max((Number(raw(l.qty)) || 0) * (Number(raw(l.rate)) || 0) - (Number(raw(l.discount)) || 0), 0);
 
 /** Sales invoices and supplier bills (shared core C8): the list with paid status, and a form for
  *  sales and bills that have no form of their own (spent hens, manure, transport…). */
@@ -29,6 +30,7 @@ export default function LayerInvoices() {
   const [show, setShow] = useState(false);
   const [form, setForm] = useState({ party: '', date: todayISO(), ref_no: '', note: '', cost_centre: '', lines: [blankLine('SALE')] });
   const [overLimit, setOverLimit] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const ticket = useRef(0);
   const key = `${kind}-${status}`;
@@ -48,7 +50,7 @@ export default function LayerInvoices() {
   const rows = got.key === key ? got.rows : null;
 
   const startForm = () => {
-    setShow(true); setError(''); setOverLimit(false);
+    setShow(true); setError(''); setOverLimit(false); setSaving(false);
     setForm({ party: '', date: todayISO(), ref_no: '', note: '', cost_centre: '', lines: [blankLine(kind)] });
   };
   const setLine = (i, k, v) => setForm(f => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) }));
@@ -57,15 +59,17 @@ export default function LayerInvoices() {
 
   const submit = async (e) => {
     e.preventDefault(); setError('');
+    if (saving) return;
+    setSaving(true);
     try {
       const r = await invoicingAPI.create({
         kind, business: BIZ, party: form.party, date: form.date, ref_no: form.ref_no, note: form.note,
         cost_centre: form.cost_centre || null,
-        lines: form.lines.filter(l => l.description || l.qty).map(l => ({ ...l, discount: l.discount || 0 })),
+        lines: form.lines.filter(l => l.description || l.qty).map(l => ({ ...l, qty: raw(l.qty), rate: raw(l.rate), discount: raw(l.discount) || 0 })),
         ...(overLimit ? { allow_over_limit: true } : {}),
       });
       navigate(`/layer/invoices/${r.data.id}`);
-    } catch (err) { setError(err.response?.data?.error || getErrorMessage(err)); }
+    } catch (err) { setError(err.response?.data?.error || getErrorMessage(err)); setSaving(false); }
   };
 
   const heads = kind === 'SALE' ? SALE_HEADS : BILL_HEADS;
@@ -143,7 +147,7 @@ export default function LayerInvoices() {
             )}
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShow(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary">{kind === 'SALE' ? 'Make invoice' : 'Save bill'}</button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>{kind === 'SALE' ? 'Make invoice' : 'Save bill'}</button>
             </div>
           </form>
         </Panel>

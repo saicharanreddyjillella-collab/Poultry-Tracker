@@ -23,7 +23,6 @@ def flock_summary(request, flock_id):
     revenue = sum((x['amount'] for x in lines if x['type'] == 'INCOME'), Decimal('0'))
     total_eggs = f.total_eggs
     live = f.live_birds
-    laying_pct = round((total_eggs / (live * max(1, f.age_days))) * 100, 1) if live > 0 and f.age_days > 0 else 0
     cost_per_egg = round(float(total_cost) / total_eggs, 2) if total_eggs > 0 else None
 
     return Response({

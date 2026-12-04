@@ -68,10 +68,13 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
     built, subtotal, discount = [], Decimal('0'), Decimal('0')
     for ln in lines:
         qty, rate, disc = D(ln.get('qty')), D(ln.get('rate')), D(ln.get('discount'))
+        # Whole paise only: an unrounded discount made 3-decimal amounts that Postgres (2 decimals per
+        # entry) then rounded one by one, which could leave a stored voucher unbalanced.
+        disc = disc.quantize(CENT, rounding=ROUND_HALF_UP)
         if qty <= 0 or rate < 0 or disc < 0:
             raise ValidationError("Each line needs a quantity above 0, and a rate and discount of 0 or more.")
         gross = (qty * rate).quantize(CENT, rounding=ROUND_HALF_UP)
-        amount = gross - disc
+        amount = (gross - disc).quantize(CENT, rounding=ROUND_HALF_UP)
         if amount <= 0:
             raise ValidationError(f"{ln.get('description') or 'A line'}: the discount is more than the line.")
         if not (ln.get('description') or ln.get('item')):

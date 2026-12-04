@@ -3,7 +3,7 @@
 Margins come from Layer Settings → Alerts; 0 turns that alert off.
 - Laying drop: laying % on the latest day this many points below the average of the 7 days before
   it. Two days running is shown as urgent.
-- Deaths: birds dead on the latest day above this % of the birds that started the day.
+- Deaths: deaths + culls on the latest day above this % of the birds that started the day.
 - Feed intake drop: feed per bird on the latest day this % below the average of the 7 days before.
 Only the latest day counts, and only if it is today or yesterday: an old dip is not news.
 """
@@ -59,11 +59,14 @@ def alerts_for(f, today, shed=None, label=None):
                                    f"last 7 days ({avg:.1f}%)" + (' — 2 days running' if running else '') + '.'})
 
     if margin_dead > 0 and last['_live_start'] > 0:
-        pct = last['mortality'] / last['_live_start'] * 100
+        lost = last['mortality'] + last['culls']
+        pct = lost / last['_live_start'] * 100
         if pct > margin_dead:
+            plural = '' if lost == 1 else 's'
+            what = (f"{lost} bird{plural} died {when}" if not last['culls'] else
+                    f"{lost} bird{plural} lost {when} ({last['mortality']} died + {last['culls']} culled)")
             out.append({**base, 'kind': 'deaths', 'level': 'danger',
-                        'message': f"{name}: {last['mortality']} bird{'' if last['mortality'] == 1 else 's'} died {when} ({pct:.2f}% of the flock; "
-                                   f"alert above {margin_dead:g}%)."})
+                        'message': f"{name}: {what} ({pct:.2f}% of the flock; alert above {margin_dead:g}%)."})
 
     if margin_feed > 0 and last['feed_per_bird_g'] is not None:
         avg = _baseline(rows, i, 'feed_per_bird_g')
