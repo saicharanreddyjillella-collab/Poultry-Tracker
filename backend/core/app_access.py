@@ -25,8 +25,13 @@ APP_ADMIN_ONLY = {
         re.compile(r'^/api/layer/reverse/'),            # undoing a posted transaction
         re.compile(r'^/api/layer/opening/'),            # opening balances
         re.compile(r'^/api/layer/sheds/'),              # shed set-up (reads are open below)
+        re.compile(r'^/api/layer/egg-grades/'),         # egg grade set-up (reads are open)
     ),
 }
+
+
+# Set-up lists everyone in the app may read (only the owner changes them).
+READ_OPEN = ('/api/layer/sheds/', '/api/layer/egg-grades/')
 
 
 def _profile(user):
@@ -108,7 +113,7 @@ def denial(request, user):
         if app not in mine:
             return 'app'
         if any(rx.match(path) for rx in APP_ADMIN_ONLY.get(app, ())) and not (
-                request.method in ('GET', 'HEAD', 'OPTIONS') and path.startswith('/api/layer/sheds/')):
+                request.method in ('GET', 'HEAD', 'OPTIONS') and path.startswith(READ_OPEN)):
             return 'app_admin'
         return None
     if path.startswith(SHARED_BOOKS):

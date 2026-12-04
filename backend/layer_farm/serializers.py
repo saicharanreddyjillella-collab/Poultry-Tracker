@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.db import transaction
 from .models import (
-    LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, FlockCost, Purchase, FeedBatch, FeedBatchInput,
+    LayerFarm, Shed, FlockShed, ShedTransfer, LayerFlock, EggGrade, DailyEntryGrade, FlockCost, Purchase, FeedBatch, FeedBatchInput,
     FeedToFlock, Application, DailyEntry, EggSale, Collection, Payment, Expense,
 )
 
@@ -10,6 +10,18 @@ class LayerFarmSerializer(serializers.ModelSerializer):
     class Meta:
         model = LayerFarm
         fields = ['id', 'name', 'code', 'location', 'active']
+
+
+def grading_on():
+    """Admin setting: split good eggs by grade."""
+    from core import app_settings
+    return bool(app_settings.get('layer_egg_grading'))
+
+
+class EggGradeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EggGrade
+        fields = ['id', 'name', 'sort_order', 'active']
 
 
 def by_shed():
@@ -176,12 +188,58 @@ class ApplicationSerializer(serializers.ModelSerializer):
 class DailyEntrySerializer(serializers.ModelSerializer):
     entered_by = serializers.SerializerMethodField()
     shed_name = serializers.CharField(source='shed.name', read_only=True, default=None)
+    # {grade_id: good eggs} when 'Grade eggs' is on; read back as the same dict.
+    grades = serializers.DictField(child=serializers.IntegerField(min_value=0), required=False, write_only=True)
 
     class Meta:
         model = DailyEntry
         fields = ['id', 'flock', 'shed', 'shed_name', 'date', 'eggs', 'broken', 'feed_kg',
-                  'mortality', 'culls', 'note', 'created_at', 'entered_by']
+                  'mortality', 'culls', 'note', 'created_at', 'entered_by', 'grades']
         validators = []          # one-per-day rules are checked in validate(), with plain words
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data['grades'] = {str(g.grade_id): g.eggs for g in obj.grades.all()}
+        return data
+
+    def _check_grades(self, attrs):
+        """Grades given: they must be active, and eggs = graded good eggs + broken (eggs is filled in
+        when left out). Grading on and no grades on a new entry with eggs: ask for the split."""
+        grades = attrs.get('grades')
+        if grades is None:
+            if grading_on() and not self.instance and (attrs.get('eggs') or 0) > 0:
+                raise serializers.ValidationError({'grades': 'Grading is on: split the good eggs by grade.'})
+            return
+        known = {str(g.id): g for g in EggGrade.objects.filter(active=True)}
+        bad = [k for k in grades if str(k) not in known]
+        if bad:
+            raise serializers.ValidationError({'grades': f'Unknown or retired grade: {", ".join(map(str, bad))}.'})
+        good = sum(grades.values())
+        broken = attrs.get('broken', getattr(self.instance, 'broken', 0)) or 0
+        if 'eggs' in attrs and attrs['eggs'] != good + broken:
+            raise serializers.ValidationError({'eggs': f'Eggs ({attrs["eggs"]}) should be the graded eggs ({good}) + broken ({broken}) = {good + broken}.'})
+        attrs['eggs'] = good + broken
+        attrs['_grade_objs'] = {known[str(k)]: n for k, n in grades.items() if n}
+
+    def _save_grades(self, entry, objs):
+        if objs is None:
+            return
+        entry.grades.all().delete()
+        DailyEntryGrade.objects.bulk_create([DailyEntryGrade(entry=entry, grade=g, eggs=n) for g, n in objs.items()])
+
+    def create(self, validated):
+        validated.pop('grades', None)
+        objs = validated.pop('_grade_objs', None)
+        entry = super().create(validated)
+        self._save_grades(entry, objs)
+        return entry
+
+    def update(self, instance, validated):
+        validated.pop('grades', None)
+        objs = validated.pop('_grade_objs', None)
+        entry = super().update(instance, validated)
+        self._save_grades(entry, objs)
+        return entry
 
     def get_entered_by(self, obj):
         u = obj.created_by
@@ -197,6 +255,7 @@ class DailyEntrySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'date': f'Date is before the flock was placed ({flock.placement_date}).'})
         if flock and flock.status != 'ACTIVE' and not self.instance:
             raise serializers.ValidationError({'flock': 'This flock is closed.'})
+        self._check_grades(attrs)
         shed = attrs.get('shed', getattr(self.instance, 'shed', None))
         if flock and d:
             sheds = flock.shed_birds() if by_shed() else {}
@@ -216,8 +275,8 @@ class DailyEntrySerializer(serializers.ModelSerializer):
             if (shed and same_day.filter(shed__isnull=True).exists()) or (not shed and same_day.filter(shed__isnull=False).exists()):
                 raise serializers.ValidationError({'date': f'{d} already has an entry made the other way (per flock / per shed).'})
             self._live = sheds.get(shed.id) if shed else flock.live_birds
-        eggs = attrs.get('eggs', 0) or 0
-        broken = attrs.get('broken', 0) or 0
+        eggs = attrs.get('eggs', getattr(self.instance, 'eggs', 0)) or 0
+        broken = attrs.get('broken', getattr(self.instance, 'broken', 0)) or 0
         if broken > eggs:
             raise serializers.ValidationError({'broken': f'Broken ({broken}) cannot be more than eggs laid ({eggs}).'})
         live = getattr(self, '_live', None)
@@ -233,13 +292,14 @@ class DailyEntrySerializer(serializers.ModelSerializer):
 
 class EggSaleSerializer(serializers.ModelSerializer):
     party_name = serializers.CharField(source='party.name', read_only=True)
+    grade_name = serializers.CharField(source='grade.name', read_only=True, default=None)
     flock_name = serializers.CharField(source='flock.name', read_only=True)
     amount_due = serializers.ReadOnlyField()
     is_reversed = serializers.BooleanField(source='voucher.is_reversed', read_only=True, default=False)
 
     class Meta:
         model = EggSale
-        fields = ['id', 'party', 'party_name', 'flock', 'flock_name', 'date',
+        fields = ['id', 'party', 'party_name', 'flock', 'flock_name', 'grade', 'grade_name', 'date',
                   'trays', 'rate_per_tray', 'amount', 'amount_received',
                   'amount_due', 'status', 'note', 'whatsapp_status',
                   'is_reversed', 'created_at']

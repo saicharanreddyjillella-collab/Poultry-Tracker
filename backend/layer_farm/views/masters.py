@@ -4,10 +4,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from core.edit_window import EditWindowMixin
-from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, FlockCost, DailyEntry
+from ..models import LayerFarm, Shed, ShedTransfer, LayerFlock, FlockCost, DailyEntry, EggGrade
 from ..serializers import (
     LayerFarmSerializer, LayerFlockSerializer, FlockCostSerializer,
-    DailyEntrySerializer, ShedSerializer, ShedTransferSerializer,
+    DailyEntrySerializer, ShedSerializer, ShedTransferSerializer, EggGradeSerializer,
 )
 
 
@@ -27,6 +27,19 @@ class ShedViewSet(viewsets.ModelViewSet):
         from rest_framework.exceptions import ValidationError
         if instance.placements.exists() or instance.daily_entries.exists() or instance.transfers_in.exists():
             raise ValidationError({'detail': f'{instance.name} has flocks in its history — mark it not in use instead.'})
+        instance.delete()
+
+
+class EggGradeViewSet(viewsets.ModelViewSet):
+    """Egg grades (used when 'Grade eggs' is on). Owner sets them up; retire instead of deleting once used."""
+    queryset = EggGrade.objects.all()
+    serializer_class = EggGradeSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError
+        if instance.entry_lines.exists() or instance.sales.exists():
+            raise ValidationError({'detail': f'{instance.name} is used in entries or sales — mark it not in use instead.'})
         instance.delete()
 
 
@@ -70,7 +83,7 @@ class DailyEntryViewSet(EditWindowMixin, viewsets.ModelViewSet):
     (Settings); older ones go to the owner for approval (core/edit_window.py)."""
     app = 'layer'
     model_label = 'LayerDailyEntry'
-    queryset = DailyEntry.objects.select_related('flock', 'shed', 'created_by').all()
+    queryset = DailyEntry.objects.select_related('flock', 'shed', 'created_by').prefetch_related('grades').all()
     serializer_class = DailyEntrySerializer
     permission_classes = [IsAuthenticated]
 

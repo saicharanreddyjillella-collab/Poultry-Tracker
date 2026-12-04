@@ -123,11 +123,21 @@ def applications(request):
 
 # ─── EGG SALE ───
 
+def _grade(gid):
+    from ..models import EggGrade
+    if gid in (None, '', 'ungraded'):
+        return None
+    g = EggGrade.objects.filter(id=gid).first()
+    if g is None:
+        raise ValidationError("Unknown egg grade.")
+    return g
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def egg_sales(request):
     if request.method == 'GET':
-        qs = EggSale.objects.select_related('party', 'flock').all()
+        qs = EggSale.objects.select_related('party', 'flock', 'grade').all()
         party = request.query_params.get('party')
         flock = request.query_params.get('flock')
         if party:
@@ -141,6 +151,7 @@ def egg_sales(request):
             party=_party(d['party']), flock=_flock(d['flock']),
             date=today_or(d.get('date')), trays=d['trays'],
             rate_per_tray=d['rate_per_tray'], note=d.get('note', ''), user=request.user,
+            grade=_grade(d.get('grade')),
         )
         return Response(EggSaleSerializer(s).data, status=201)
     except ValidationError as e:

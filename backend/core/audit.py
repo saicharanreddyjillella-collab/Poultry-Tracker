@@ -31,7 +31,8 @@ AUDITED_MODELS = (
 APP_OF_LABEL = {'core': 'feeds', 'layer_farm': 'layer', 'chicken_center': 'chicken',
                 'accounting': None, 'inventory': None}          # None → from the record's business
 NOT_AUDITED = {('accounting', 'Entry'), ('accounting', 'AuditLog'), ('inventory', 'StockMovement'),
-               ('inventory', 'Unit'), ('layer_farm', 'FeedBatchInput'), ('layer_farm', 'Allocation')}
+               ('inventory', 'Unit'), ('layer_farm', 'FeedBatchInput'), ('layer_farm', 'Allocation'),
+               ('layer_farm', 'DailyEntryGrade')}
 BUSINESS_APP = {'layer': 'layer', 'chicken_center': 'chicken', 'feeds': 'feeds'}
 
 # Fields never worth diffing.

@@ -136,6 +136,10 @@ class Command(BaseCommand):
         if not apps.is_installed('layer_farm'):
             return False
         call_command('seed_accounts', verbosity=0)
+        # flush wiped the grades the migration made
+        from layer_farm.models import EggGrade
+        for i, name in enumerate(['Large', 'Medium', 'Small', 'Double yolk', 'Dirty'], start=1):
+            EggGrade.objects.get_or_create(name=name, defaults={'sort_order': i})
         from accounting.models import Account, Party
         from layer_farm.models import DailyEntry as LayerEntry, LayerFarm, LayerFlock
         farm = LayerFarm.objects.create(name='Sai Ram Layers', code='SRL')

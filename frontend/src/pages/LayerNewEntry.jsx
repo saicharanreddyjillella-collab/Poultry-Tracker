@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { layerAPI, accountingAPI, inventoryAPI, getErrorMessage } from '../api/client';
 import { Panel } from '../components/ui';
 import { todayISO } from '../utils/dates';
+import useEggGrades from '../utils/useEggGrades';
 
 const BIZ = { business: 'layer' };
 const TABS = ['Purchase', 'Feed → Flock', 'Apply', 'Egg Sale', 'Collection', 'Payment', 'Expense'];
@@ -22,6 +23,7 @@ export default function LayerNewEntry() {
   const [ok, setOk] = useState('');
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
+  const { grades } = useEggGrades();
 
   const today = todayISO();
   const [form, setForm] = useState({ date: today, mode: 'CASH', account_code: 'LABOUR', kind: 'RAW', split_across_flocks: true });
@@ -55,7 +57,8 @@ export default function LayerNewEntry() {
       } else if (tab === 'Apply') {
         res = await layerAPI.createApplication({ flock: form.flock, kind: form.apply_kind || 'MEDICINE', date: form.date, amount: form.amount, item: form.item || undefined, qty: form.qty || 0, note: form.note || '' });
       } else if (tab === 'Egg Sale') {
-        res = await layerAPI.createEggSale({ party: form.party, flock: form.flock, date: form.date, trays: form.trays, rate_per_tray: form.rate_per_tray, note: form.note || '' });
+        res = await layerAPI.createEggSale({ party: form.party, flock: form.flock, date: form.date, trays: form.trays, rate_per_tray: form.rate_per_tray, note: form.note || '',
+          ...(grades?.length ? { grade: form.grade || null } : {}) });
       } else if (tab === 'Collection') {
         res = await layerAPI.createCollection({ party: form.party, date: form.date, amount: form.amount, mode: form.mode, note: form.note || '' });
       } else if (tab === 'Payment') {
@@ -197,6 +200,14 @@ export default function LayerNewEntry() {
               </select>
             </div>
             {flockSelect()}
+            {grades?.length > 0 && (
+              <div className="form-group"><label htmlFor="sale-grade">Grade *</label>
+                <select id="sale-grade" value={form.grade || ''} onChange={e => set('grade', e.target.value)} required>
+                  <option value="">Select grade…</option>
+                  {grades.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  <option value="ungraded">Ungraded (entered before grading)</option>
+                </select></div>
+            )}
             <div className="form-row">
               <div className="form-group"><label>Trays (30 eggs) *</label><input type="text" inputMode="decimal" value={form.trays || ''} onChange={e => set('trays', e.target.value)} required /></div>
               <div className="form-group"><label>Rate / tray *</label><input type="text" inputMode="decimal" value={form.rate_per_tray || ''} onChange={e => set('rate_per_tray', e.target.value)} required /></div>

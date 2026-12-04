@@ -57,6 +57,15 @@ export default function LayerDashboard() {
                   note={left ? `${left} still to enter` : 'All entered'} tone={left ? 'warn' : 'ok'} />
         <StatTile label="Eggs in stock" value={fmtNum(data.egg_stock)} note={`${fmtNum(Math.floor((data.egg_stock || 0) / 30))} trays`} />
       </div>
+      {data.egg_grading && data.egg_stock_by_grade?.length > 0 && (
+        <Panel title="Eggs in stock by grade">
+          <div className="panel-body stock-grades">
+            {data.egg_stock_by_grade.map(g => (
+              <Chip key={g.grade ?? 'none'}>{g.name}: {fmtNum(g.eggs)} ({fmtNum(Math.floor(g.eggs / 30))} trays)</Chip>
+            ))}
+          </div>
+        </Panel>
+      )}
       <div className="stats-grid tiles">
         <StatTile label="Cost so far" value={rupees(data.total_cost)} note="all flocks" />
         <StatTile label="Egg sales" value={rupees(data.total_revenue)} />

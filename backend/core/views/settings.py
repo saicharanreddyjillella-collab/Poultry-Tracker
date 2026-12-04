@@ -78,10 +78,16 @@ def rule_settings(request):
                 errors[key] = str(e)
         if errors:
             return Response(errors, status=400)
+        current = app_settings.all_values()
         for key, value in cleaned.items():
-            row, _ = AppSetting.objects.get_or_create(key=key, defaults={'value': value})
-            row.value, row.updated_by = value, request.user
-            row.save()
+            if value == current[key]:
+                continue                     # unchanged: no write, so the activity log only shows real changes
+            row = AppSetting.objects.filter(key=key).first()
+            if row is None:
+                AppSetting.objects.create(key=key, value=value, updated_by=request.user)
+            else:
+                row.value, row.updated_by = value, request.user
+                row.save()
     values = app_settings.all_values()
     app = request.query_params.get('app', 'feeds')      # each app's Settings page asks for its own
     return Response([{**{k: v for k, v in spec.items()}, 'key': key, 'value': values[key]}

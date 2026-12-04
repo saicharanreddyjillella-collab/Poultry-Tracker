@@ -8,6 +8,7 @@ router.register('sheds', views.ShedViewSet)
 router.register('shed-transfers', views.ShedTransferViewSet)
 router.register('flocks', views.FlockViewSet)
 router.register('daily-entries', views.DailyEntryViewSet)
+router.register('egg-grades', views.EggGradeViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),

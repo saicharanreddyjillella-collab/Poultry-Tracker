@@ -4,8 +4,10 @@ import { layerAPI, getErrorMessage } from '../api/client';
 import { Chip } from '../components/ui';
 import { todayISO } from '../utils/dates';
 import { fmtNum } from '../utils/format';
+import useEggGrades, { gradedTotal, gradesPayload } from '../utils/useEggGrades';
+import GradeInputs from '../components/GradeInputs';
 
-const blank = () => ({ eggs: '', broken: '', feed_kg: '', mortality: '', culls: '' });
+const blank = () => ({ eggs: '', broken: '', feed_kg: '', mortality: '', culls: '', grades: {} });
 const FIELDS = [
   ['eggs', 'Eggs laid', 'numeric'], ['broken', 'Broken', 'numeric'],
   ['feed_kg', 'Feed (kg)', 'decimal'], ['mortality', 'Mortality', 'numeric'], ['culls', 'Culls', 'numeric'],
@@ -20,6 +22,10 @@ export default function LayerQuickEntry() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [justSaved, setJustSaved] = useState('');
+  const { grades } = useEggGrades();
+  const graded = grades?.length > 0;
+  const fields = graded ? FIELDS.filter(([k]) => k !== 'eggs') : FIELDS;
+  const eggsLaid = graded ? gradedTotal(form.grades) + (parseInt(form.broken, 10) || 0) : form.eggs;
 
   const load = () => layerAPI.dashboard().then(r => { setData(r.data); return r.data; }).catch(() => { setData({ flocks: [] }); return null; });
   useEffect(() => { load(); }, []);
@@ -43,7 +49,8 @@ export default function LayerQuickEntry() {
     try {
       await layerAPI.createDailyEntry({
         flock: f.flock_id, date: todayISO(), ...(f.shed ? { shed: f.shed } : {}),
-        eggs: n(form.eggs), broken: n(form.broken), feed_kg: n(form.feed_kg), mortality: n(form.mortality), culls: n(form.culls),
+        ...(graded ? { grades: gradesPayload(form.grades) } : { eggs: n(form.eggs) }),
+        broken: n(form.broken), feed_kg: n(form.feed_kg), mortality: n(form.mortality), culls: n(form.culls),
       });
       const fresh = await load();
       const next = unitsOf(fresh?.flocks || []).find(x => !x.entry_today);
@@ -67,14 +74,16 @@ export default function LayerQuickEntry() {
         {f.entry_today && f.eggs_today != null && <p className="qe-done muted small">{fmtNum(f.eggs_today)} eggs{f.laying_pct_today != null ? ` · ${f.laying_pct_today}% laying` : ''}</p>}
         {isOpen && (
           <form className="qe-form" onSubmit={e => save(e, f)} aria-label={`Entry for ${title(f)}`}>
+            {graded && <GradeInputs grades={grades} values={form.grades} broken={form.broken} autoFocus
+              onChange={g => setForm({ ...form, grades: g })} />}
             <div className="qe-grid qe-grid-3">
-              {FIELDS.map(([k, label, mode], i) => (
-                <label key={k}>{label}<input inputMode={mode} value={form[k]} autoFocus={i === 0} placeholder="0"
+              {fields.map(([k, label, mode], i) => (
+                <label key={k}>{label}<input inputMode={mode} value={form[k]} autoFocus={!graded && i === 0} placeholder="0"
                   onChange={e => setForm({ ...form, [k]: e.target.value })} /></label>
               ))}
             </div>
-            {form.eggs !== '' && f.live_birds > 0 && (
-              <p className="muted small">Laying {(Number(form.eggs) / f.live_birds * 100).toFixed(1)}% of {fmtNum(f.live_birds)} birds</p>
+            {eggsLaid !== '' && Number(eggsLaid) > 0 && f.live_birds > 0 && (
+              <p className="muted small">Laying {(Number(eggsLaid) / f.live_birds * 100).toFixed(1)}% of {fmtNum(f.live_birds)} birds</p>
             )}
             {error && <p className="error-msg" role="alert">{error}</p>}
             <div className="qe-actions">
