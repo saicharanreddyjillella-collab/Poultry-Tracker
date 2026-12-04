@@ -338,7 +338,7 @@ export default function FlockDetail() {
 
       {error && <div className="error-msg">{error}</div>}
       {notice && <div className="alert-banner alert-banner-success" role="status">{notice}</div>}
-      <PendingChanges rows={pendingChanges} onDecided={load} />
+      <PendingChanges rows={pendingChanges} onDecided={load} code={feedTypes.code} />
 
       {/* === ALL FORMS — appear right below buttons === */}
 

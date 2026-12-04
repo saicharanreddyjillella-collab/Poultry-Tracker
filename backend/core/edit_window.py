@@ -1,9 +1,10 @@
-"""Edit window for daily entries, sales and medicines.
+"""Edit window (shared core): any app's dated records.
 
-Supervisors add / change / delete records dated within the window themselves.
-Outside it, the request becomes a ChangeRequest (with a reason) that an admin
-approves or rejects; approving applies it exactly as the supervisor asked, through
-the same checks as a normal save. Admins are never limited.
+Staff add / change / delete records dated within the window themselves. Outside it, the
+request becomes a ChangeRequest (with a reason) that an admin (the owner) approves or rejects;
+approving applies it exactly as asked, through the same checks as a normal save. Admins are
+never limited. Each app has its own window setting (Feeds: edit_window_days, Layer:
+layer_edit_window_days) and names its records' viewsets in VIEWSETS.
 """
 import datetime
 from types import SimpleNamespace
@@ -20,13 +21,16 @@ from .access import is_admin
 REASON_FIELD = 'change_reason'
 
 
-def window_days():
-    return int(app_settings.get('edit_window_days') or 0)
+WINDOW_SETTING = {'feeds': 'edit_window_days', 'layer': 'layer_edit_window_days'}
 
 
-def earliest_open_date(today=None):
-    """First date a supervisor may still change on their own (None = no limit)."""
-    n = window_days()
+def window_days(app='feeds'):
+    return int(app_settings.get(WINDOW_SETTING[app]) or 0)
+
+
+def earliest_open_date(today=None, app='feeds'):
+    """First date staff may still change on their own (None = no limit)."""
+    n = window_days(app)
     if n <= 0:
         return None
     today = today or timezone.localdate()
@@ -64,32 +68,36 @@ def _snapshot(obj):
 
 
 class EditWindowMixin:
-    """For the entry / sale / medicine viewsets."""
-    model_label = None            # 'DailyEntry' | 'Sale' | 'Medication'
+    """For a viewset of dated records (they have `date` and `flock`)."""
+    model_label = None            # 'DailyEntry' | 'Sale' | 'Medication' | 'LayerDailyEntry'
+    app = 'feeds'
     _approving = False            # set when an admin's approval applies a request
 
     def _outside(self, *dates):
         if self._approving or is_admin(self.request.user):
             return False
-        first = earliest_open_date()
+        first = earliest_open_date(app=self.app)
         return first is not None and any(d is not None and d < first for d in dates)
 
     def _queue(self, action, flock, record_date, payload, instance=None):
         from .models import ChangeRequest
         reason = (self.request.data.get(REASON_FIELD) or '').strip()
         if not reason:
-            n = window_days()
+            n = window_days(self.app)
             raise ValidationError({
                 REASON_FIELD: f'{record_date:%d %b %Y} is outside the {n}-day edit window. Give a reason and '
-                              f'it will go to an admin for approval.',
+                              f'it will go to {"an admin" if self.app == "feeds" else "the owner"} for approval.',
                 'code': 'approval_needed',
             })
+        where = {'flock': flock} if self.app == 'feeds' else {'subject': str(getattr(flock, 'name', flock))[:120],
+                                                               'subject_id': getattr(flock, 'pk', None)}
         cr = ChangeRequest.objects.create(
-            model=self.model_label, action=action, object_id=instance.pk if instance else None,
-            flock=flock, record_date=record_date, payload=payload,
+            app=self.app, model=self.model_label, action=action, object_id=instance.pk if instance else None,
+            record_date=record_date, payload=payload, **where,
             before=_snapshot(instance) if instance else {}, reason=reason, requested_by=self.request.user)
+        who = 'an admin' if self.app == 'feeds' else 'the owner'
         return Response({'change_request': cr.pk, 'status': 'pending',
-                         'message': 'Sent to an admin for approval. Nothing changes until it is approved.'},
+                         'message': f'Sent to {who} for approval. Nothing changes until it is approved.'},
                         status=status.HTTP_202_ACCEPTED)
 
     def create(self, request, *args, **kwargs):
@@ -116,9 +124,19 @@ class EditWindowMixin:
         return super().destroy(request, *args, **kwargs)
 
 
+# Which viewset applies an approved request, by ChangeRequest.model ("module:Class").
+VIEWSETS = {
+    'DailyEntry': 'core.views.data:DailyEntryViewSet',
+    'Sale': 'core.views.data:SaleViewSet',
+    'Medication': 'core.views.data:MedicationViewSet',
+    'LayerDailyEntry': 'layer_farm.views.masters:DailyEntryViewSet',
+}
+
+
 def viewset_for(model_label):
-    from .views.data import DailyEntryViewSet, MedicationViewSet, SaleViewSet
-    return {'DailyEntry': DailyEntryViewSet, 'Sale': SaleViewSet, 'Medication': MedicationViewSet}[model_label]
+    import importlib
+    module, name = VIEWSETS[model_label].split(':')
+    return getattr(importlib.import_module(module), name)
 
 
 @transaction.atomic

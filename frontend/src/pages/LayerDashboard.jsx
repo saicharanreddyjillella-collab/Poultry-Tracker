@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { layerAPI } from '../api/client';
+import { layerAPI, changeRequestAPI } from '../api/client';
+import PendingChanges from '../components/PendingChanges';
 import brand from '../config/brand';
 import { Chip, Panel, StatTile } from '../components/ui';
 import { fmtDate, fmtNum } from '../utils/format';
@@ -11,9 +12,12 @@ const rupees = (n) => `₹${fmtNum(n)}`;
 export default function LayerDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState([]);
 
+  const loadPending = () => changeRequestAPI.list({ app: 'layer', status: 'pending' }).then(r => setPending(r.data)).catch(() => setPending([]));
   useEffect(() => {
     layerAPI.dashboard().then(r => { setData(r.data); setLoading(false); }).catch(() => setLoading(false));
+    loadPending();
   }, []);
 
   if (loading) return <p className="muted page">Loading…</p>;
@@ -41,6 +45,8 @@ export default function LayerDashboard() {
           <Link to="/layer/entry" className="btn btn-primary">Daily entry</Link>
         </div>
       </div>
+
+      <PendingChanges rows={pending} app="layer" showFarm title="Waiting for the owner's approval" onDecided={loadPending} />
 
       <div className="stats-grid tiles">
         <StatTile label="Eggs today" value={fmtNum(data.eggs_today)}

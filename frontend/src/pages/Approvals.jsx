@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { billAPI, changeRequestAPI } from '../api/client';
 import PendingChanges from '../components/PendingChanges';
 import { Chip, Panel } from '../components/ui';
+import useFeedTypes from '../utils/useFeedTypes';
 import { PAY_LABEL, PAY_TONE, fmtDate, fmtNum } from '../utils/format';
 
 /** Admin: everything waiting for a decision — bills to approve, bills still to pay,
  *  and changes outside the edit window. */
 export default function Approvals() {
+  const { code } = useFeedTypes();
   const [pending, setPending] = useState(null);
   const [recent, setRecent] = useState([]);
   const [bills, setBills] = useState([]);
@@ -34,7 +36,7 @@ export default function Approvals() {
 
       {pending === null ? <p className="muted">Loading…</p> : pending.length === 0
         ? <Panel title="Changes waiting for approval" className="approvals-block"><p className="panel-body muted">No changes waiting for approval.</p></Panel>
-        : <PendingChanges rows={pending} onDecided={load} showFarm title="Changes waiting for approval" />}
+        : <PendingChanges rows={pending} onDecided={load} showFarm title="Changes waiting for approval" code={code} />}
 
       {recent.length > 0 && (
         <Panel title="Recently decided">

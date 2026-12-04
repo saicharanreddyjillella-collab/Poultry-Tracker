@@ -942,15 +942,23 @@ class AppSetting(models.Model):
 
 
 class ChangeRequest(models.Model):
-    """A supervisor's add / change / delete of an entry, sale or medicine dated outside the
-    edit window. Nothing changes until an admin approves; then it is applied as the supervisor's."""
-    MODELS = [('DailyEntry', 'Daily entry'), ('Sale', 'Sale'), ('Medication', 'Medicine')]
+    """A staff member's add / change / delete of a dated record outside the edit window, in any app
+    (Feeds: entries, sales, medicines; Layer: daily entries). Nothing changes until an admin
+    (the owner) approves; then it is applied as the person who asked."""
+    MODELS = [('DailyEntry', 'Daily entry'), ('Sale', 'Sale'), ('Medication', 'Medicine'),
+              ('LayerDailyEntry', 'Daily entry')]
     ACTIONS = [('create', 'Add'), ('update', 'Change'), ('delete', 'Delete')]
     STATUSES = [('pending', 'Waiting for approval'), ('approved', 'Approved'), ('rejected', 'Rejected')]
+    app = models.CharField(max_length=10, default='feeds', db_index=True,
+                           help_text="Which app the record belongs to (feeds, layer, …)")
     model = models.CharField(max_length=20, choices=MODELS)
     action = models.CharField(max_length=10, choices=ACTIONS)
     object_id = models.PositiveIntegerField(null=True, blank=True, help_text="The record changed or deleted")
-    flock = models.ForeignKey('Flock', on_delete=models.CASCADE, related_name='change_requests')
+    flock = models.ForeignKey('Flock', on_delete=models.CASCADE, related_name='change_requests', null=True, blank=True,
+                              help_text="Feeds flock (other apps name their record in `subject`)")
+    subject = models.CharField(max_length=120, blank=True, default='',
+                               help_text="What the record is about, in words (e.g. the layer flock's name)")
+    subject_id = models.PositiveIntegerField(null=True, blank=True, help_text="Other apps: the flock's id")
     record_date = models.DateField(help_text="Date of the entry / sale / medicine")
     payload = models.JSONField(default=dict, blank=True, help_text="The values asked for")
     before = models.JSONField(default=dict, blank=True, help_text="The record as it was when asked")
