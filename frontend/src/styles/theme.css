@@ -406,3 +406,11 @@ a.alert-farm:hover { color: var(--primary); }
 .grade-inputs legend { font-size: 0.8rem; font-weight: 600; padding: 0 0.25rem; color: var(--text-muted, #6b7280); }
 .grade-inputs p { margin: 0.4rem 0 0.25rem; }
 .stock-grades { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+/* Drop alerts on the Layer Today page */
+.alert-list { list-style: none; margin: 0; padding: 0.25rem 0; }
+.alert-item { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1rem; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.alert-item:first-child { border-top: 0; }
+.alert-item.alert-danger { box-shadow: inset 3px 0 0 var(--danger); }
+.alert-item.alert-warn { box-shadow: inset 3px 0 0 var(--warning); }
+.alert-item .alert-text { flex: 1 1 260px; min-width: 0; }

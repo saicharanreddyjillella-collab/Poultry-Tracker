@@ -46,6 +46,20 @@ export default function LayerDashboard() {
         </div>
       </div>
 
+      {data.alerts?.length > 0 && (
+        <Panel title="Needs a look" actions={<span className="muted small">against each flock's last 7 days · margins in Settings</span>}>
+          <ul className="alert-list" aria-label="Alerts">
+            {data.alerts.map((a, i) => (
+              <li key={i} className={`alert-item alert-${a.level}`}>
+                <Chip tone={a.level}>{{ laying: 'Laying drop', deaths: 'Deaths', feed: 'Feed intake' }[a.kind]}</Chip>
+                <span className="alert-text">{a.message}</span>
+                <Link to={`/layer/flocks/${a.flock_id}`} className="panel-link">Open →</Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <PendingChanges rows={pending} app="layer" showFarm title="Waiting for the owner's approval" onDecided={loadPending} />
 
       <div className="stats-grid tiles">

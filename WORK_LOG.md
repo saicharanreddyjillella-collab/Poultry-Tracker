@@ -1275,3 +1275,17 @@ settings admin-only; plant user = feed only.
   egg weight, peak week.
 - Tests: layer_farm/tests/test_production.py (4); e2e layer-production.spec (3).
 - Bugs found: none.
+
+### Layer Phase 1 · step 8 — Drop alerts (L4)  ✅ DONE
+- Today shows "Needs a look": each active flock (each shed when tracked by
+  shed) checked on its latest day — today, or yesterday if today isn't in —
+  against its own previous 7 entered days:
+  - laying drop of the set points or more (urgent when it is 2 days running),
+  - deaths above the set % of the birds that started the day,
+  - feed per bird down by the set % or more.
+  Each says what happened in words and opens the flock. Margins are in Layer
+  Settings → Alerts; 0 turns one off. Under 3 earlier days: no comparison.
+- The day-by-day production figures now come from one place
+  (layer_farm/production.py), used by the report and the alerts.
+- Tests: layer_farm/tests/test_alerts.py (12); e2e layer-alerts.spec (3).
+- Bugs found: none.
