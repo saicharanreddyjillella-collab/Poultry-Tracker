@@ -32,6 +32,13 @@ services:
       - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0}
       # System Health page reads the nightly backup's status (deploy/backup.sh)
       - BACKUP_STATUS_FILE=/backups/last_backup.json
+      # WhatsApp (core/whatsapp.py): console = log only, until Interakt is set up
+      - WHATSAPP_PROVIDER=${WHATSAPP_PROVIDER:-console}
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY:-}
+      - WHATSAPP_BUSINESS_NAME=${WHATSAPP_BUSINESS_NAME:-}
+      - WHATSAPP_NAME_FEEDS=${WHATSAPP_NAME_FEEDS:-}
+      - WHATSAPP_NAME_LAYER=${WHATSAPP_NAME_LAYER:-}
+      - WHATSAPP_NAME_CHICKEN_CENTER=${WHATSAPP_NAME_CHICKEN_CENTER:-}
     depends_on:
       db:
         condition: service_healthy

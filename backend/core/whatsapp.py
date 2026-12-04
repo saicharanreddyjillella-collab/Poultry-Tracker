@@ -16,13 +16,13 @@ import logging
 
 logger = logging.getLogger('whatsapp')
 
-BUSINESS_NAME = os.environ.get('WHATSAPP_BUSINESS_NAME', 'Sai Charan Chicken Center')
+BUSINESS_NAME = os.environ.get('WHATSAPP_BUSINESS_NAME') or 'Sai Charan Chicken Center'   # blank = default
 _NAMES = {'chicken_center': BUSINESS_NAME, 'feeds': 'Sai Ram Feeds', 'layer': 'Sai Ram Layer Farm'}
 
 
 def business_name(business):
     """Name a message is signed with, per business (env WHATSAPP_NAME_<BUSINESS> overrides)."""
-    return os.environ.get(f'WHATSAPP_NAME_{business.upper()}', _NAMES.get(business, BUSINESS_NAME))
+    return os.environ.get(f'WHATSAPP_NAME_{business.upper()}') or _NAMES.get(business, BUSINESS_NAME)
 
 
 # ─── message builders (single source of wording) ───
