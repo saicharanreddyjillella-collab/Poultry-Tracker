@@ -1,6 +1,6 @@
 # Finishing the accounting core — build plan
 
-Status: agreed with the owner on 4 Dec 2026, before Layer Phase 3. Built by Claude Code (Sonnet writes,
+Status: agreed with the owner on 4 Dec 2026, before Layer Phase 3. The aim: the core works like Tally. Built by Claude Code (Sonnet writes,
 Opus reviews each step). Read `docs/ACCOUNTING_DESIGN.md` §14 first: everything here extends it.
 
 ## Owner's decisions
@@ -9,7 +9,8 @@ Opus reviews each step). Read `docs/ACCOUNTING_DESIGN.md` §14 first: everything
 |---|---|
 | GST | None of the businesses sells anything taxable: live birds, eggs and poultry feed are nil-rated. Premix, medicines and similar *purchases* carry GST. Build full GST into the core anyway, switched per business, so the core can serve a GST-registered business later. |
 | Feeds history | Post **all** past Feeds records into the books, not just from a cut-over date. |
-| Export | The accountant uses Tally: build a Tally XML export. |
+| Like Tally | The core should work like Tally itself: Tally's group tree and reports with drill-down, all of Tally's voucher types, and Tally-style keyboard entry. |
+| Export | No Tally export. The CA works from this app's reports, with Excel and PDF downloads. |
 | Bank | Reconcile by ticking entries as cleared, with the bank date. No statement import. |
 
 ## Build order
@@ -18,11 +19,15 @@ Each step is one branch of work, carried to `release/layer` where it applies, wi
 review before the next one starts.
 
 1. **C7 businesses as data**: everything after this reads its settings from here.
-2. **C9 GST**: touches invoices and posting.
-3. **C13a contra entries and bank reconciliation**.
-4. **Chicken Center on periodic stock**.
-5. **Feeds onto the core, with all history**: the largest step; needs 1 and the TDS account.
-6. **C13b Tally export**: last, because it needs the final list of ledgers.
+2. **Groups (Tally's chart of accounts)**: ledgers sit under groups, and reports are built from them.
+3. **Voucher types**: all of Tally's, with numbering per type. Contra entries live here.
+4. **C9 GST**: needs the credit and debit notes from step 3.
+5. **C13 bank reconciliation**.
+6. **Reports with drill-down**: Tally's reports, each one opening down to the voucher.
+7. **Chicken Center on periodic stock**.
+8. **Feeds onto the core, with all history**: the largest data step; needs steps 1–3 and the TDS
+   ledger.
+9. **Tally-style keyboard entry**: the largest UI step; built last, on top of everything above.
 
 ---
 
@@ -52,7 +57,84 @@ across environment variables (`INVOICE_PREFIX_*`, `PERIODIC_STOCK_BUSINESSES`, `
   - the migration gives the same prefixes and stock method as the old environment values;
   - an unknown business code is refused everywhere a code is accepted.
 
-## 2. C9: GST (off by default for each business)
+## 2. Groups: Tally's chart of accounts
+
+**Why:** today a ledger has only a type (asset, liability and so on) and a P&L group. Tally puts every
+ledger under a group, groups can sit inside groups, and every report is laid out by group.
+
+- New model `AccountGroup`: name, parent, nature (Asset, Liability, Income or Expense),
+  `affects_gross_profit`, `business` (blank = shared), `reserved`. Reserved groups are Tally's and
+  can't be deleted or renamed.
+- Seed Tally's 15 primary groups and their standard sub-groups:
+
+  | Nature | Groups |
+  |---|---|
+  | Liability | Capital Account (Reserves & Surplus); Loans (Liability) (Bank OD A/c, Secured Loans, Unsecured Loans); Current Liabilities (Duties & Taxes, Provisions, Sundry Creditors); Suspense A/c |
+  | Asset | Fixed Assets; Investments; Current Assets (Bank Accounts, Cash-in-Hand, Deposits (Asset), Loans & Advances (Asset), Stock-in-Hand, Sundry Debtors); Misc. Expenses (ASSET) |
+  | Income | Sales Accounts; Direct Incomes; Indirect Incomes |
+  | Expense | Purchase Accounts; Direct Expenses; Indirect Expenses |
+
+  Branch / Divisions is left out, because each business already has its own books.
+- `Account.group` is a foreign key, required. `type` and `pnl_group` are then derived from the group
+  and kept only as read-only properties, so existing code keeps working.
+  - COGS = Purchase Accounts + Direct Expenses;
+  - OPEX = Indirect Expenses.
+- **Flock charges:** a new sub-group "Charged to flocks", under Direct Expenses, with a
+  `nets_to_zero` flag. It keeps today's FLOCK behaviour: it shows in profit per flock, and nets to
+  nothing for the business.
+- **Parties** stay as sub-ledgers of their control ledger (DEBTORS under Sundry Debtors, CREDITORS
+  and FARMERPAY under Sundry Creditors). In reports a party shows as a ledger under its group, as
+  in Tally.
+- A data migration puts every existing ledger into a group: CASH → Cash-in-Hand, BANK and UPI → Bank
+  Accounts, stock ledgers → Stock-in-Hand, SALES/EGGSALES/… → Sales Accounts, the purchase ledgers →
+  Purchase Accounts, TRANSPORT/LABOUR/… → Indirect Expenses (MILLING → Direct Expenses), CAPITAL and
+  OBE → Capital Account.
+  - The migration test checks that the Trial Balance, P&L and Balance Sheet totals don't change by
+    a paisa.
+- **Screens:** create, alter and delete groups (only empty, non-reserved ones can be deleted), and
+  move a ledger to another group. Moving a ledger between natures, for example from an expense group
+  to an asset group, needs the owner and a warning.
+
+## 3. Voucher types
+
+**Why:** Tally has a fixed set of voucher types, each with its own rules and numbering. The core has
+some of them under different names.
+
+- New model `VoucherType`: name, `base` (one of the types below), numbering prefix and suffix,
+  `restart_yearly`, `business`, `active`. The owner can add his own types on top of a base, for
+  example "Egg Sale" on Sales with prefix `ES/`. Every voucher gets a number from its type, not just
+  invoices.
+
+| Base | Effect | Notes |
+|---|---|---|
+| Contra (F4) | Cash ↔ bank only | New |
+| Payment (F5), Receipt (F6) | Money out and in | Exist |
+| Journal (F7) | Any ledgers | Exists |
+| Sales (F8), Purchase (F9) | Invoice, stock and bill-wise | Exist (C8) |
+| Credit Note (Ctrl+F8) | Sales return or allowance: reduces a debtor, returns stock, set against the original bill | New |
+| Debit Note (Ctrl+F9) | Purchase return or claim: reduces a creditor, sends stock out, set against the bill | New |
+| Sales Order, Purchase Order | No effect on the books; tracks what is still pending | New; a pending-orders report |
+| Delivery Note, Receipt Note | Stock moves with no money yet; invoiced against later | New; pending notes show until invoiced |
+| Stock Journal | Stock transfer, consumption, manufacture (raw in → finished out) | Today's PRODUCTION and Layer feed batches move onto this |
+| Physical Stock | A stock count | Today's `StockCount` |
+| Memo | Recorded but with no effect until turned into a real voucher | Today's `memo=True` |
+| Reversing Journal | Has an effect only up to a chosen date (for provisional entries) | New |
+
+- The existing type codes (`EXPENSE`, `SHRINKAGE`, `OPENING`) become voucher types on Payment,
+  Journal and Journal bases. A migration gives every existing voucher a type and a number in date
+  order, per business and financial year.
+- **Altering a voucher** keeps today's safe rule: the old one is reversed and the new one posted
+  under the same number, with both kept in the audit trail. On screen it looks like an edit, as in
+  Tally.
+- **Tests:**
+  - numbering per type, restarting each year;
+  - a credit note against part of a bill lowers that bill's balance and brings stock back at the
+    sale's cost;
+  - an order and a delivery note post nothing until invoiced;
+  - a reversing journal drops out after its date;
+  - after the migration every voucher has a unique number.
+
+## 4. C9: GST (off by default for each business)
 
 **Masters**
 - `Item`: `hsn` and `gst_rate` (0, 5, 12, 18, 28; default 0).
@@ -71,7 +153,7 @@ across environment variables (`INVOICE_PREFIX_*`, `PERIODIC_STOCK_BUSINESSES`, `
 **Posting**
 - New ledgers, under `common` so every business can use them: `GSTIN_CGST`, `GSTIN_SGST`,
   `GSTIN_IGST` (input tax, assets) and `GSTOUT_CGST`, `GSTOUT_SGST`, `GSTOUT_IGST` (output tax,
-  liabilities). Also `ROUNDOFF` and `TDSPAY` (TDS payable, a liability, needed by Feeds in step 5).
+  liabilities). Also `ROUNDOFF` and `TDSPAY` (TDS payable, a liability, needed by Feeds in step 8).
 - When the business is **registered**:
   - a purchase bill debits the input-tax ledgers;
   - a sale credits the output-tax ledgers.
@@ -97,20 +179,19 @@ across environment variables (`INVOICE_PREFIX_*`, `PERIODIC_STOCK_BUSINESSES`, `
 - Rounding.
 - An unregistered purchase puts the GST into stock cost and changes average cost.
 - An exempt sale prints as a Bill of Supply.
-- Cancelling an invoice reverses its tax.
+- Cancelling an invoice reverses its tax, and a credit or debit note reverses tax in proportion.
 - Turning `gst_registered` on affects only invoices dated after the switch.
 
-## 3. C13a: contra entries and bank reconciliation
+## 5. C13: bank reconciliation
 
-- New voucher type `CONTRA`, for cash deposited in the bank, cash withdrawn, or bank to UPI.
-  It has its own small form: from, to, amount, date, reference.
+- Contra entries (cash deposited in the bank, withdrawn, bank to UPI) come from step 3.
 - `Entry` gets:
   - `cleared_on` (date, blank);
   - `instrument_no` (cheque number or UTR).
   
   These are only used on lines against `BANK`, and later against any bank ledger.
-- **Several bank accounts:** let the owner add bank ledgers (for example "SBI CA 1234") under a
-  "Bank accounts" group. `BANK` stays as the default. Payment and receipt forms let the user pick the
+- **Several bank accounts:** let the owner add bank ledgers (for example "SBI CA 1234") under the
+  Bank Accounts group. `BANK` stays as the default. Payment and receipt forms let the user pick the
   ledger.
 - **Reconciliation screen:**
   1. Pick a bank ledger and a "statement as of" date, and type the bank's closing balance from the
@@ -128,7 +209,35 @@ across environment variables (`INVOICE_PREFIX_*`, `PERIODIC_STOCK_BUSINESSES`, `
   - clearing a line in a locked period is refused;
   - a reversed voucher's lines drop out of the uncleared list.
 
-## 4. Chicken Center on periodic stock
+## 6. Reports with drill-down
+
+Tally's reports, each opening down to the voucher (group → ledger → voucher), with Excel and PDF
+downloads, for any period:
+
+- **Balance Sheet** and **Profit & Loss** in Tally's layout. The P&L shows the trading part first:
+  opening stock + purchases + direct expenses against sales + direct incomes + closing stock gives
+  gross profit, then indirect expenses and incomes give net profit. This is the same formula
+  already in use, laid out Tally's way.
+- **Trial Balance** by group, expandable to ledgers.
+- **Day Book:** all vouchers for a date or a period, filterable by type.
+- **Account books:**
+  - cash and bank books;
+  - ledger;
+  - group summary and group vouchers;
+  - sales and purchase registers (month by month, then the vouchers);
+  - journal register.
+- **Statements of accounts:**
+  - outstandings, receivable and payable, bill-wise and by group (payables come from C10, built the
+    same way as receivables);
+  - cost centre (and flock) breakup.
+- **Stock:** stock summary (group → item → movements), with quantity and value, at average cost.
+- **Cash flow** and **funds flow** by month.
+- **Ratio analysis:** working capital, current ratio, quick ratio, debtors' and creditors' days,
+  gross and net profit %, inventory turnover.
+- **Not now:** budgets, scenarios, interest calculation and cheque printing. They can come later if
+  wanted.
+
+## 7. Chicken Center on periodic stock
 
 - Set `chicken_center.stock_method = PERIODIC`.
 - After this, shrinkage and mortality record quantity only and post no voucher. The loss shows up as
@@ -143,7 +252,7 @@ across environment variables (`INVOICE_PREFIX_*`, `PERIODIC_STOCK_BUSINESSES`, `
   - no voucher is posted on new shrinkage;
   - the stock report still shows the loss in quantity.
 
-## 5. Feeds onto the core, with all history
+## 8. Feeds onto the core, with all history
 
 **What Feeds records today** (`core/models.py`)
 
@@ -217,47 +326,49 @@ deploy-shape change and needs its own review and a backup before migrating.
 - Grower balance in the ledger = `balance_due`.
 - A Feeds user can't see Layer or Chicken Center ledgers.
 
-## 6. C13b: Tally export
+## 9. Tally-style keyboard entry
 
-- The export is Tally XML (`ENVELOPE` / `TALLYMESSAGE`), for one business at a time, over a date range.
-- **Masters:** each ledger with its Tally group:
+A separate **Accounts** workspace in the web app, for the owner and the accountant at a desk. The
+existing touch-friendly forms stay as they are for phones and supervisors. Both post through the same
+services, so this is a new face on the same books, not a second set of books.
 
-  | Our ledger | Tally group |
-  |---|---|
-  | Cash | Cash-in-Hand |
-  | Bank ledgers | Bank Accounts |
-  | Debtors' parties | Sundry Debtors |
-  | Suppliers and growers | Sundry Creditors |
-  | Sales | Sales Accounts |
-  | Purchases | Purchase Accounts |
-  | COGS / flock charges | Direct Expenses |
-  | OPEX | Indirect Expenses |
-  | GST and TDS | Duties & Taxes |
-  | Stock | Stock-in-Hand |
-  | Capital and OBE | Capital Account |
-
-  The mapping is editable in settings. Parties go out as ledgers with GSTIN, state and address.
-- **Vouchers:**
-  - type mapping: SALE→Sales, PURCHASE→Purchase, RECEIPT→Receipt, PAYMENT→Payment, CONTRA→Contra,
-    the rest→Journal;
-  - each voucher has a stable `GUID`/`REMOTEID` (our voucher id plus business), so re-importing
-    updates instead of duplicating;
-  - invoices carry bill-wise details (`BILLALLOCATIONS`, from C10), so outstanding balances match in
-    Tally;
-  - cancelled vouchers go out cancelled;
-  - stock items are not exported: accounting-only vouchers, inventory stays in this app. If the CA
-    wants stock in Tally, that's a later change.
-- An Excel day book and ledgers go out alongside, for a CA who doesn't import.
-- **Tests:** the XML parses, debits equal credits per voucher, the same GUID is produced on
-  re-export, and a golden file for a small fixture.
-- **Check with the CA before building:** Tally Prime version, and the company's ledger and group
-  names, so the export matches their existing ledgers rather than creating duplicates.
+- **Gateway:** a home menu like Tally's Gateway: Create, Alter, Vouchers, Day Book, Balance Sheet,
+  Profit & Loss, Stock Summary, Ratio Analysis, Display More Reports. Each entry has a highlighted
+  letter that opens it.
+- **Voucher keys:** F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sales, F9 Purchase,
+  Ctrl+F8 Credit Note, Ctrl+F9 Debit Note, F10 other voucher types. Alt+F2 changes the period, and
+  F2 changes the voucher date.
+- **Moving through a voucher:**
+  - Enter moves to the next field; Backspace on an empty field goes back one field;
+  - Esc goes back one level, asking before it throws away a voucher with entries in it;
+  - Ctrl+A saves the voucher; Page Up and Page Down step through earlier and later vouchers.
+- **Ledger and item pickers:**
+  - type-ahead, showing each ledger's current balance;
+  - limited to the ledgers each voucher type allows, the same way Tally does it (a Contra only
+    offers cash and bank ledgers);
+  - Alt+C creates a ledger or item without leaving the voucher.
+- **Bill-wise details:** a pop-up for New Ref, Against Ref, Advance and On Account, using the
+  allocations from C10.
+- **Cancelling and deleting:** Alt+X cancels a voucher (reverses it and keeps the number);
+  Alt+D asks first, and is allowed only where the edit window and book lock allow.
+- **Reports:**
+  - Enter drills down from any report row, step by step: group → ledger → voucher;
+  - Esc comes back up;
+  - Alt+P prints, and Ctrl+E downloads Excel.
+- The mouse works everywhere too. Every key is listed in a help strip at the side, as Tally shows
+  its buttons.
+- **Tests:** Playwright runs that do a full day's entries using only the keyboard (a sale, a receipt,
+  a contra, a payment, a credit note), then check the Day Book and the Trial Balance.
 
 ## Done when
 
 - Each business has its own settings row.
+- Every ledger sits in Tally's group tree.
+- All of Tally's voucher types post and number correctly.
 - GST works switched on and off.
 - Bank accounts reconcile to the bank.
+- Every report drills down to the voucher.
 - Chicken Center and Layer both use periodic stock.
-- Feeds' full history is in the ledger and its check report shows zero differences.
-- The CA can import a month into Tally without fixing anything by hand.
+- Feeds' full history is in the ledger, and its check report shows zero differences.
+- A day's accounting can be entered start to finish without touching the mouse.
+- The CA can work from the app's reports and Excel downloads without asking for a Tally file.

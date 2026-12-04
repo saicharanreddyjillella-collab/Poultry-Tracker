@@ -1528,3 +1528,9 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
 - Owner's decisions: full GST in the core, switched per business (all sales nil-rated today; GST on
   purchases becomes cost); post all Feeds history; Tally XML export; bank reconciliation by ticking.
 - Plan and order in `docs/ACCOUNTING_CORE_PLAN.md`: C7 → C9 → C13a → Chicken Center periodic → Feeds → Tally.
+
+### Plan change: the core works like Tally
+- Owner: Tally's group tree and reports with drill-down, all Tally voucher types (contra, credit/debit notes,
+  orders, delivery/receipt notes, stock journal, memo, reversing journal), and Tally-style keyboard entry.
+  No Tally export — the CA works from the app's reports and Excel/PDF downloads. Order now: C7 → groups →
+  voucher types → GST → bank → reports → Chicken Center periodic → Feeds history → keyboard entry.

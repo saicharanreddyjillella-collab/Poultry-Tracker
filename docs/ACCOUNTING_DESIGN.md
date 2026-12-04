@@ -305,7 +305,7 @@ item and in total; physical counts post differences at average cost (a shortfall
 levels feed the Layer "low stock" alert.
 
 ### 14.7 Still to come
-GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), businesses and
+GST (C9, optional per business), bank and cash reconciliation (C13), Tally's groups, voucher types and reports, businesses and
 sites as data (C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
 Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand). The build plan
 and the owner's decisions are in `docs/ACCOUNTING_CORE_PLAN.md`.
