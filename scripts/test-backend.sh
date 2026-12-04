@@ -5,8 +5,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 bash "$ROOT/scripts/test-db.sh" start >/dev/null
+PORT="$(bash "$ROOT/scripts/test-db.sh" port)"
 cd "$ROOT/backend"
-export DEBUG=True SECRET_KEY=local-test-key DATABASE_URL=postgres://poultry:poultry@localhost:5433/poultry_test
+export DEBUG=True SECRET_KEY=local-test-key DATABASE_URL=postgres://poultry:poultry@localhost:$PORT/poultry_test
 PY=venv/bin/python
 if [ $# -eq 0 ]; then
   $PY manage.py check
