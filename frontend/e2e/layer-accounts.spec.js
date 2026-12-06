@@ -30,10 +30,12 @@ test('the owner adds a group and moves a ledger into it', async ({ page, request
   await page.getByLabel('Move Labour to').selectOption({ label: '— Farm admin' });
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved.');
-  const rows = await table.locator('tbody tr').allInnerTexts();
-  const at = (re) => rows.findIndex(t => re.test(t));
-  expect(at(/Farm admin/)).toBeGreaterThan(-1);
-  expect(at(/Labour/)).toBe(at(/Farm admin/) + 1);             // Labour now sits right under it
+  // The screen reloads after the save: wait until Labour is listed right under its new group.
+  await expect.poll(async () => {
+    const rows = await table.locator('tbody tr').allInnerTexts();
+    const at = (re) => rows.findIndex(t => re.test(t));
+    return at(/Farm admin/) < 0 ? null : at(/Labour/) - at(/Farm admin/);
+  }).toBe(1);
   expect(await pnlOpex(request)).toBe(before);                 // same profit
 
   await page.getByRole('button', { name: 'Delete Farm admin' }).click();
