@@ -59,6 +59,8 @@ feed intake drop %; 0 turns one off), egg grades, sheds, other cost centres (a t
   trial balance.
 - Owner: **Settings → Business details** — name, address, phone, GSTIN, invoice and bill number prefixes,
   WhatsApp name; stock method and GST registration (asks to confirm).
+- Owner: **Chart of accounts** — the group tree (as in Tally) with every ledger under its group; add your own
+  groups, move ledgers (a move that changes how a ledger is read asks first).
 - Owner: **Day Close** (lock the books up to a date), **Activity** (who changed what), **Settings**.
 
 ## How profit is worked out

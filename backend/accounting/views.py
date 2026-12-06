@@ -5,9 +5,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from datetime import date
 
-from .models import Account, Business, CostCentre, Party, Voucher
+from .models import Account, AccountGroup, Business, CostCentre, Party, Voucher
 from .params import business_param, checked_business
-from .serializers import AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer, VoucherSerializer
+from .serializers import AccountGroupSerializer, AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer, VoucherSerializer
 from .services import party_ledger, account_ledger, trial_balance, profit_and_loss, pnl_detailed, cash_book, balance_sheet
 
 
@@ -42,8 +42,46 @@ class BusinessViewSet(viewsets.ModelViewSet):
         serializer.save()
 
 
+def _owner_only(request, what):
+    from rest_framework.exceptions import PermissionDenied
+    from core.app_access import is_owner
+    if not is_owner(request.user):
+        raise PermissionDenied(f'Only the owner changes {what}.')
+
+
+class AccountGroupViewSet(viewsets.ModelViewSet):
+    """The group tree (B2). ?business= gives the shared groups plus that business's own."""
+    queryset = AccountGroup.objects.select_related('parent').all()
+    serializer_class = AccountGroupSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        from django.db.models import Q
+        qs = super().get_queryset()
+        biz = business_param(self.request)
+        return qs.filter(Q(business='') | Q(business=biz)) if biz else qs
+
+    def perform_create(self, serializer):
+        _owner_only(self.request, 'the chart of accounts')
+        serializer.save()
+
+    def perform_update(self, serializer):
+        _owner_only(self.request, 'the chart of accounts')
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        _owner_only(self.request, 'the chart of accounts')
+        if instance.reserved:
+            raise DRFValidationError({'detail': f'{instance.name} is a built-in group and cannot be deleted.'})
+        if instance.children.exists() or instance.accounts.exists():
+            raise DRFValidationError({'detail': f'{instance.name} still has ledgers or groups under it. Move them first.'})
+        instance.delete()
+
+
 class AccountViewSet(viewsets.ModelViewSet):
-    queryset = Account.objects.all()
+    queryset = Account.objects.select_related('group').all()
     serializer_class = AccountSerializer
     permission_classes = [IsAuthenticated]
 
@@ -52,7 +90,28 @@ class AccountViewSet(viewsets.ModelViewSet):
         atype = self.request.query_params.get('type')
         if atype:
             qs = qs.filter(type=atype)
+        biz = business_param(self.request)
+        if biz and self.request.query_params.get('include_shared'):
+            # The chart of accounts screen: this business's ledgers and the shared ones (cash, debtors…),
+            # each with this business's balance.
+            return qs.filter(business__in=[biz, 'common'])
         return _filter_business(qs, self.request)
+
+    def perform_create(self, serializer):
+        _owner_only(self.request, 'the chart of accounts')
+        serializer.save()
+
+    def perform_update(self, serializer):
+        _owner_only(self.request, 'the chart of accounts')
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        from .services.groups import is_builtin
+        _owner_only(self.request, 'the chart of accounts')
+        if is_builtin(instance) or instance.entries.exists() or instance.parties.exists():
+            raise DRFValidationError({'detail': f'{instance.name} is built in or has entries — mark it not in use instead.'})
+        instance.delete()
 
 
 class PartyViewSet(viewsets.ModelViewSet):

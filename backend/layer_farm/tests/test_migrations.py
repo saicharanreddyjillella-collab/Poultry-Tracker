@@ -67,6 +67,7 @@ def test_old_layer_records_carry_into_the_books():
     Allocation.objects.create(collection=c, egg_sale=e2, amount=500)        # paid the newer bill
 
     migrate(LATEST)
+    call_command('migrate', verbosity=0)       # the books' own later steps (groups) too: the checks below use today's models
 
     from accounting.models import Party as P
     from accounting.services import open_items
@@ -87,4 +88,3 @@ def test_old_layer_records_carry_into_the_books():
     assert (other.type, other.business, other.pnl_group) == ('EXPENSE', 'layer', 'FLOCK')
     o = open_items(P.objects.get(name='Trader'))
     assert [(b['voucher_id'], b['due']) for b in o['bills']] == [(s1.id, Decimal('1000'))]   # matching kept
-    call_command('migrate', verbosity=0)                       # leave the database at the latest

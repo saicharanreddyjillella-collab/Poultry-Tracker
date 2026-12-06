@@ -1,7 +1,8 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
-from .models import Business, CostCentre, Account, Party, Voucher, Entry
-from .services import businesses
+from .models import AccountGroup, Business, CostCentre, Account, Party, Voucher, Entry
+from .services import businesses, groups as chart
 
 # Changing these changes how the books are read, so the screen must ask first ({confirm: true}).
 WARNINGS = {
@@ -59,13 +60,113 @@ class BusinessSerializer(serializers.ModelSerializer):
         return data
 
 
+def _refuse(e):
+    """A rule from services/groups.py as an API answer: a confirm question or a plain refusal."""
+    if isinstance(e, chart.NeedsConfirm):
+        return serializers.ValidationError({'confirm': e.messages[0]})
+    return serializers.ValidationError({'group': e.messages[0]})
+
+
+class AccountGroupSerializer(serializers.ModelSerializer):
+    confirm = serializers.BooleanField(write_only=True, required=False)
+    path = serializers.CharField(read_only=True)
+    parent_name = serializers.CharField(source='parent.name', read_only=True, default=None)
+    ledger_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AccountGroup
+        fields = ['id', 'code', 'name', 'parent', 'parent_name', 'path', 'nature', 'affects_gross_profit',
+                  'nets_to_zero', 'business', 'reserved', 'ledger_count', 'confirm']
+        read_only_fields = ['code', 'nature', 'affects_gross_profit', 'nets_to_zero', 'reserved']
+
+    def get_ledger_count(self, obj):
+        return obj.accounts.count()
+
+    def validate(self, data):
+        confirmed = data.pop('confirm', False)
+        inst = self.instance
+        if inst is not None and inst.reserved:
+            raise serializers.ValidationError("This is one of the built-in groups and can't be changed.")
+        if inst is not None and 'business' in data and data['business'] != inst.business:
+            raise serializers.ValidationError({'business': "A group can't change business."})
+        parent = data.get('parent', inst.parent if inst else None)
+        name = data.get('name', inst.name if inst else '')
+        business = data.get('business', inst.business if inst else '')
+        try:
+            if inst is None or name != inst.name:
+                chart.check_group_name(name, business, ignore=inst)
+            if inst is None:
+                if parent is None:
+                    raise DjangoValidationError("A group needs a group to sit under.")
+                if parent.nets_to_zero:
+                    raise DjangoValidationError("Nothing can be put in 'Charged to flocks'.")
+                if parent.business and business and parent.business != business:
+                    raise DjangoValidationError(f"{parent.name} belongs to another business.")
+            elif parent != inst.parent:
+                chart.check_group_move(inst, parent, confirmed)
+        except DjangoValidationError as e:
+            raise _refuse(e)
+        data['_parent'] = parent
+        return data
+
+    def create(self, validated):
+        parent = validated.pop('_parent')
+        validated.pop('parent', None)
+        validated['business'] = validated.get('business') or parent.business
+        return AccountGroup.objects.create(parent=parent, nature=parent.nature,
+                                           affects_gross_profit=parent.affects_gross_profit, **validated)
+
+    def update(self, inst, validated):
+        parent = validated.pop('_parent')
+        validated.pop('parent', None)
+        if 'name' in validated:
+            inst.name = validated['name']
+        if parent != inst.parent:
+            chart.apply_group_move(inst, parent)
+        else:
+            inst.save()
+        return inst
+
+
 class AccountSerializer(serializers.ModelSerializer):
     balance = serializers.SerializerMethodField()
+    confirm = serializers.BooleanField(write_only=True, required=False)
+    group_name = serializers.CharField(source='group.name', read_only=True, default=None)
+    group_path = serializers.SerializerMethodField()
 
     class Meta:
         model = Account
-        fields = ['id', 'code', 'name', 'type', 'is_party_control',
-                  'business', 'active', 'balance']
+        fields = ['id', 'code', 'name', 'type', 'pnl_group', 'is_party_control', 'group', 'group_name',
+                  'group_path', 'business', 'active', 'balance', 'confirm']
+        read_only_fields = ['type', 'pnl_group']
+
+    def get_group_path(self, obj):
+        return obj.group.path() if obj.group_id else None
+
+    def validate(self, data):
+        confirmed = data.pop('confirm', False)
+        inst = self.instance
+        if inst is None:
+            if not data.get('group'):
+                raise serializers.ValidationError({'group': 'Pick the group this ledger belongs under.'})
+            probe = Account(**{k: v for k, v in data.items() if k != 'group'})
+            probe.group = data['group']
+            probe.type = chart.derive(data['group'])[0]
+            if data['group'].nets_to_zero:
+                raise serializers.ValidationError({'group': "New ledgers can't go in 'Charged to flocks'."})
+            try:
+                chart.check_ledger_move(probe, data['group'], True)
+            except DjangoValidationError as e:
+                raise _refuse(e)
+            return data
+        if inst.entries.exists() and any(k in data and data[k] != getattr(inst, k) for k in ('code', 'is_party_control', 'business')):
+            raise serializers.ValidationError("A ledger with entries can't change its code, business or party control.")
+        if data.get('group') and data['group'] != inst.group:
+            try:
+                chart.check_ledger_move(inst, data['group'], confirmed)
+            except DjangoValidationError as e:
+                raise _refuse(e)
+        return data
 
     def get_balance(self, obj):
         # The chart of accounts is shared, but a balance is one business's money: use the business

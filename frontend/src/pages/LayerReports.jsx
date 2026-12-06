@@ -83,8 +83,17 @@ export default function LayerReports() {
                   {data.opex_lines?.length ? data.opex_lines.map((r, i) => line(r, i)) : <tr><td>None</td><td>₹0.00</td></tr>}
                   <tr className="bill-t-total"><td>Operating expenses</td><td>₹{fmt(data.operating_expenses)}</td></tr>
                 </tbody></table>
+                {Number(data.other_income || 0) !== 0 && (
+                  <>
+                    <h3 className="bill-section-title" style={{ marginTop: '1rem' }}>Other income</h3>
+                    <table className="bill-t"><tbody>
+                      {data.other_income_lines?.map((r, i) => line(r, i))}
+                      <tr className="bill-t-total"><td>Other income</td><td>₹{fmt(data.other_income)}</td></tr>
+                    </tbody></table>
+                  </>
+                )}
                 <div className="bill-final-compact" style={{ marginTop: '1rem' }}>
-                  <div className="bill-final-line bill-final-net"><span>Net profit = gross profit − operating expenses</span>
+                  <div className="bill-final-line bill-final-net"><span>Net profit = gross profit − operating expenses{Number(data.other_income || 0) !== 0 ? ' + other income' : ''}</span>
                     <span className={Number(data.net_profit) >= 0 ? '' : 'text-danger'}>₹{fmt(data.net_profit)}{pct(data.net_profit)}</span></div>
                 </div>
               </div>

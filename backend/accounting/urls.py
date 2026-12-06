@@ -4,6 +4,7 @@ from . import views
 
 router = DefaultRouter()
 router.register('businesses', views.BusinessViewSet)
+router.register('groups', views.AccountGroupViewSet)
 router.register('accounts', views.AccountViewSet)
 router.register('parties', views.PartyViewSet)
 router.register('vouchers', views.VoucherViewSet)

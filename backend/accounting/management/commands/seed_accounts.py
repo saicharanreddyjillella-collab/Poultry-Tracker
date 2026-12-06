@@ -4,7 +4,9 @@ Run after migrating: python manage.py seed_accounts
 """
 from accounting.business_defaults import CODES, defaults
 from django.core.management.base import BaseCommand
-from accounting.models import Account, Business
+from accounting.group_defaults import create_groups
+from accounting.models import Account, AccountGroup, Business
+from accounting.services.groups import file_unfiled
 
 
 DEFAULT_ACCOUNTS = [
@@ -71,6 +73,7 @@ class Command(BaseCommand):
     help = 'Seed default chart of accounts'
 
     def handle(self, *args, **opts):
+        create_groups(AccountGroup)
         n = 0
         for code, name, atype, ctrl, biz in DEFAULT_ACCOUNTS:
             _, created = Account.objects.get_or_create(
@@ -78,6 +81,7 @@ class Command(BaseCommand):
                 defaults={'name': name, 'type': atype, 'pnl_group': pnl_group(code),
                           'is_party_control': ctrl, 'business': biz})
             n += 1 if created else 0
+        file_unfiled()                                 # ledgers an old migration made before groups existed
         # Each business's settings row (the migration makes them; this brings back any that are missing).
         for code in CODES:
             Business.objects.get_or_create(code=code, defaults=defaults(code))

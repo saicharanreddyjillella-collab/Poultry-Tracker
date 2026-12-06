@@ -88,7 +88,7 @@ def account_ledger(account, date_from=None, date_to=None, business=None):
 
 def trial_balance(upto=None, business=None):
     """Every account's net debit/credit. Total debits must equal total credits."""
-    accounts = Account.objects.filter(active=True)
+    accounts = Account.objects.filter(active=True).select_related('group')
     rows = []
     total_dr = Decimal('0')
     total_cr = Decimal('0')
@@ -109,7 +109,7 @@ def trial_balance(upto=None, business=None):
         total_dr += dr
         total_cr += cr
         rows.append({'code': acc.code, 'name': acc.name, 'type': acc.type,
-                     'debit': dr, 'credit': cr})
+                     'group': acc.group.name if acc.group_id else None, 'debit': dr, 'credit': cr})
     return {'rows': rows, 'total_debit': total_dr, 'total_credit': total_cr,
             'balanced': total_dr == total_cr}
 
@@ -117,7 +117,7 @@ def trial_balance(upto=None, business=None):
 def profit_and_loss(date_from, date_to, business=None):
     """Revenue, cost of goods sold, gross and net profit for a period (see pnl_detailed)."""
     p = pnl_detailed(date_from, date_to, business)
-    return {k: p[k] for k in ('date_from', 'date_to', 'revenue', 'opening_stock', 'purchases', 'closing_stock',
+    return {k: p[k] for k in ('date_from', 'date_to', 'revenue', 'opening_stock', 'other_income', 'purchases', 'closing_stock',
                               'cogs', 'gross_profit', 'operating_expenses', 'net_profit',
                               'income', 'expense', 'profit')}
 
@@ -140,18 +140,24 @@ def pnl_detailed(date_from, date_to, business=None):
     if business:
         qs = qs.filter(voucher__business=business)
     by_acc = {}
-    for r in qs.values('account__code', 'account__name', 'account__type', 'account__pnl_group') \
-               .annotate(d=Sum('debit'), c=Sum('credit')):
+    for r in qs.values('account__code', 'account__name', 'account__type', 'account__pnl_group',
+                       'account__group__affects_gross_profit').annotate(d=Sum('debit'), c=Sum('credit')):
         d, c = r['d'] or Decimal('0'), r['c'] or Decimal('0')
         amt = (c - d) if r['account__type'] == 'INCOME' else (d - c)
         if amt:
-            group = 'REV' if r['account__type'] == 'INCOME' else r['account__pnl_group']
+            if r['account__type'] == 'INCOME':
+                # Income in a group that doesn't affect gross profit (Indirect Incomes) is added below it.
+                above_line = r['account__group__affects_gross_profit'] is not False
+                group = 'REV' if above_line else 'OTHERINC'
+            else:
+                group = r['account__pnl_group']
             by_acc.setdefault(group, []).append({'code': r['account__code'], 'name': r['account__name'], 'amount': amt})
     for rows in by_acc.values():
         rows.sort(key=lambda x: -x['amount'])
     revenue_lines = by_acc.get('REV', [])
     purchase_lines = by_acc.get('COGS', [])
     opex_lines = by_acc.get('OPEX', [])
+    other_income_lines = by_acc.get('OTHERINC', [])
     flock_net = sum((x['amount'] for x in by_acc.get('FLOCK', [])), Decimal('0'))
     if flock_net:                                   # should never happen: each charge has its offset
         opex_lines.append({'code': 'FLOCKCHARGES', 'name': 'Flock charges not offset', 'amount': flock_net})
@@ -162,9 +168,10 @@ def pnl_detailed(date_from, date_to, business=None):
     cogs = opening + purchases - closing
     gross = revenue - cogs
     opex = sum((x['amount'] for x in opex_lines), Decimal('0'))
-    net = gross - opex
+    other_income = sum((x['amount'] for x in other_income_lines), Decimal('0'))
+    net = gross - opex + other_income
 
-    income_lines = list(revenue_lines)
+    income_lines = revenue_lines + other_income_lines
     if closing:
         income_lines.append({'code': 'CLOSINGSTOCK', 'name': 'Closing stock (at average cost)', 'amount': closing})
     expense_lines = ([{'code': 'OPENINGSTOCK', 'name': 'Opening stock (at average cost)', 'amount': opening}] if opening else []) \
@@ -176,7 +183,8 @@ def pnl_detailed(date_from, date_to, business=None):
         'closing_stock': closing, 'cogs': cogs, 'gross_profit': gross,
         'opex_lines': opex_lines, 'operating_expenses': opex, 'net_profit': net,
         'income_lines': income_lines, 'expense_lines': expense_lines,
-        'income': revenue + closing, 'expense': opening + purchases + opex, 'profit': net,
+        'other_income_lines': other_income_lines, 'other_income': other_income,
+        'income': revenue + other_income + closing, 'expense': opening + purchases + opex, 'profit': net,
     }
 
 
@@ -231,12 +239,16 @@ def cash_book(date_from, date_to, accounts=('CASH', 'UPI', 'BANK'), business=Non
     return result
 
 
+def _gname(acc):
+    return acc.group.name if acc.group_id else None
+
+
 def balance_sheet(upto=None, business=None):
     """Assets vs Liabilities + Equity as of a date. Profit for the period
     (Income − Expense) rolls into equity as 'Current Period Earnings' so the
     sheet balances."""
     from .ledger import trial_balance  # local import to reuse net balances
-    accounts = Account.objects.filter(active=True)
+    accounts = Account.objects.filter(active=True).select_related('group')
 
     def net(acc):
         qs = acc.entries.all()
@@ -257,15 +269,15 @@ def balance_sheet(upto=None, business=None):
         n = net(acc)
         if acc.type == 'ASSET':
             if n != 0:
-                assets.append({'code': acc.code, 'name': acc.name, 'amount': n})
+                assets.append({'code': acc.code, 'name': acc.name, 'group': _gname(acc), 'amount': n})
                 total_assets += n
         elif acc.type == 'LIABILITY':
             if -n != 0:
-                liabilities.append({'code': acc.code, 'name': acc.name, 'amount': -n})
+                liabilities.append({'code': acc.code, 'name': acc.name, 'group': _gname(acc), 'amount': -n})
                 total_liab += -n
         elif acc.type == 'EQUITY':
             if -n != 0:
-                equity.append({'code': acc.code, 'name': acc.name, 'amount': -n})
+                equity.append({'code': acc.code, 'name': acc.name, 'group': _gname(acc), 'amount': -n})
                 total_equity += -n
         elif acc.type == 'INCOME':
             income_total += -n  # credit-normal
