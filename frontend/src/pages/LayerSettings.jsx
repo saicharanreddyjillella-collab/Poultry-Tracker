@@ -30,7 +30,8 @@ export default function LayerSettings() {
   const act = async (fn, done, after) => {
     if (busy) return;
     setError(''); setMsg(''); setBusy(true);
-    try { await fn(); after?.(); setMsg(done); await load(); } catch (e) {
+    // The message comes after the reload: it is the sign the screen is ready for the next click.
+    try { await fn(); after?.(); await load(); setMsg(done); } catch (e) {
       const d = e.response?.data;
       setError(d && typeof d === 'object' ? Object.values(d).flat().join(' ') : getErrorMessage(e));
     }
