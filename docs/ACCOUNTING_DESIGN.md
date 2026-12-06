@@ -314,8 +314,22 @@ method or GST registration needs confirming, two number series can't share a pre
 year can't change once there are entries. The migration filled the rows from the old server settings, so
 nothing changed on deploy.
 
-### 14.8 Still to come
-GST (C9, optional per business), bank and cash reconciliation (C13), Tally's groups, voucher types and reports,
-sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
+### 14.8 Account groups (B2) — `accounting.AccountGroup`, `services/groups.py`
+Tally's group tree: 14 primary groups with their standard sub-groups (Branch / Divisions left out), plus
+our "Charged to flocks" under Direct Expenses (it nets to nothing for the business and shows only in profit
+per flock). Every ledger sits in a group. A ledger's `type` and `pnl_group` are stored but always worked out
+from its group when it is saved, so they can't disagree: Capital Account → equity, Purchase Accounts and
+Direct Expenses → cost of goods sold, Indirect Expenses → operating expense. Income in a group that doesn't
+affect gross profit (Indirect Incomes) shows as "other income" below it and adds to net profit.
+The upgrade filed every ledger by its code only when that kept its type and P&L group, else by those, so no
+figure moved. Milling stays in Indirect Expenses (Direct Expenses would move it into cost of goods sold).
+The owner adds, renames, moves and deletes their own groups and moves ledgers (Chart of accounts screen,
+`/api/accounting/groups/`). A move that changes a ledger's type asks first; built-in ledgers can't change
+type, nothing moves into or out of "Charged to flocks", and a business's own group takes only that
+business's ledgers. Grouped report layouts with drill-down come with B6.
+
+### 14.9 Still to come
+GST (C9, optional per business), bank and cash reconciliation (C13), Tally's voucher types and reports (grouped
+layouts with drill-down: B6), sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
 Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand). The build plan
 and the owner's decisions are in `docs/ACCOUNTING_CORE_PLAN.md`.

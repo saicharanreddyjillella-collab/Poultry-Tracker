@@ -26,6 +26,11 @@ class Account(models.Model):
     PNL_GROUP = [('COGS', 'Cost of goods sold'), ('OPEX', 'Operating expense'), ('FLOCK', 'Charged to flocks')]
     pnl_group = models.CharField(max_length=5, choices=PNL_GROUP, default='OPEX')
     business = models.CharField(max_length=20, validators=[known_business], default='common')
+    # Where the ledger sits in the chart of accounts (B2). `type` and `pnl_group` above are worked out from
+    # it on every save, so they can't disagree with it; reports keep filtering on them in the database.
+    # Null only for a ledger an old migration made before groups existed: save() and seed_accounts file it.
+    group = models.ForeignKey('accounting.AccountGroup', on_delete=models.PROTECT, null=True, blank=True,
+                              related_name='accounts')
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -34,6 +39,13 @@ class Account(models.Model):
 
     def __str__(self):
         return f"{self.code} — {self.name}"
+
+    def save(self, *args, **kwargs):
+        from ..services.groups import settle
+        settle(self)
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'group', 'type', 'pnl_group'}
+        super().save(*args, **kwargs)
 
     @property
     def is_debit_normal(self):

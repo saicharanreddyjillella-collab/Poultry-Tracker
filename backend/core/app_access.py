@@ -15,7 +15,7 @@ APPS = {
 }
 SHARED_BOOKS = ('/api/accounting/', '/api/inventory/', '/api/invoicing/')
 # Lists that hold no business's figures (units of measure; the chart of accounts' names).
-SHARED_LISTS = ('/api/inventory/units/', '/api/accounting/accounts/')
+SHARED_LISTS = ('/api/inventory/units/', '/api/accounting/accounts/', '/api/accounting/groups/')
 # What a 'staff' user may reach outside their apps.
 STAFF_ALSO = ('/api/auth/', '/api/settings/rules/', '/api/client-errors/', '/api/token/', '/api/change-requests/')
 

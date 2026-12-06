@@ -1549,3 +1549,20 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
   month can't change once there are entries.
 - Bugs found: Layer payment receipts on WhatsApp were signed with the Chicken Center's name; the Mac's test environment was Python 3.9 / Django 4.2 against the project's 3.12 / 5.2 (rebuilt).
 - Tests: accounting/tests/test_businesses.py; e2e layer-business.spec.js.
+
+### B2: account groups (accounting core)
+- Every ledger now sits in Tally's group tree (Capital Account, Current Assets → Cash-in-Hand / Bank / Stock-in-Hand /
+  Sundry Debtors, Sales Accounts, Purchase Accounts, Direct and Indirect Expenses …). New screen: Chart of
+  accounts (owner) — add your own groups, rename, move, delete empty ones, move a ledger between groups.
+- No figure moved: the upgrade filed each ledger without changing its type or profit-and-loss group; trial
+  balance, P&L and balance sheet on the sample farm are identical before and after (also checked by a test with
+  hand-worked figures, including a ledger the owner had set up differently).
+- A ledger's type and profit-and-loss group now come from its group, so they can't disagree. Income put in
+  Indirect Incomes shows as "Other income" below gross profit (nothing uses it yet).
+- Moving a ledger so its type changes asks first; built-in ledgers (Cash, Debtors, Egg Sales …) can't change
+  type, flock charges stay in "Charged to flocks", a business's own group takes only its ledgers.
+- Milling is in Indirect Expenses, not Direct (Direct would move it into cost of goods sold and change gross
+  profit) — the owner can move it.
+- Bugs found: the Layer migration test checked results with today's models while the books' tables were at an
+  old step; it now finishes migrating first.
+- Tests: accounting/tests/test_groups.py (+ layer_farm migration test adjusted); e2e layer-accounts.spec.js.

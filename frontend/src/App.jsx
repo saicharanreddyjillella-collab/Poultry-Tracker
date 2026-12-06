@@ -37,6 +37,7 @@ import LayerFlockDetail from './pages/LayerFlockDetail';
 import LayerNewEntry from './pages/LayerNewEntry';
 import LayerQuickEntry from './pages/LayerQuickEntry';
 import LayerSettings from './pages/LayerSettings';
+import ChartOfAccounts from './pages/ChartOfAccounts';
 import Activity from './pages/Activity';
 import LayerFeedMill from './pages/LayerFeedMill';
 import LayerTransactions from './pages/LayerTransactions';
@@ -159,6 +160,7 @@ function ChickenShell({ children }) {
     ] },
     { label: 'Accounts', links: [
       { to: '/chicken/ledgers', label: 'Ledgers', icon: 'ledger' },
+      { to: '/chicken/accounts', label: 'Chart of accounts', icon: 'ledger' },
       { to: '/chicken/outstanding', label: 'Outstanding', icon: 'sale' },
       { to: '/chicken/pending-bills', label: 'Receivables', icon: 'sale' },
       { to: '/chicken/daybook', label: 'Daybook', icon: 'ledger' },
@@ -192,6 +194,7 @@ function LayerShell({ children }) {
       { to: '/layer/masters', label: 'Masters', icon: 'ledger' },
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
       ...(isAdmin ? [                                   // owner only
+        { to: '/layer/accounts', label: 'Chart of accounts', icon: 'ledger' },
         { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
         { to: '/layer/activity', label: 'Activity', icon: 'reports' },
         { to: '/layer/settings', label: 'Settings', icon: 'settings' },
@@ -274,6 +277,7 @@ function AppRoutes() {
           <Route path="/chicken/day-close" element={<AdminRoute><ChickenDayClose /></AdminRoute>} />
           <Route path="/chicken/opening" element={<AdminRoute><ChickenOpening /></AdminRoute>} />
           <Route path="/chicken/ledgers" element={<AdminRoute><ChickenLedgers /></AdminRoute>} />
+          <Route path="/chicken/accounts" element={<AdminRoute><ChartOfAccounts business="chicken_center" /></AdminRoute>} />
           <Route path="/chicken/daybook" element={<AdminRoute><ChickenDaybook /></AdminRoute>} />
           <Route path="/chicken/sales-summary" element={<AdminRoute><ChickenSalesSummary /></AdminRoute>} />
 
@@ -284,6 +288,7 @@ function AppRoutes() {
           <Route path="/layer/new" element={<LayerRoute><LayerNewEntry /></LayerRoute>} />
           <Route path="/layer/entry" element={<LayerRoute><LayerQuickEntry /></LayerRoute>} />
           <Route path="/layer/settings" element={<LayerRoute ownerOnly><LayerSettings /></LayerRoute>} />
+          <Route path="/layer/accounts" element={<LayerRoute ownerOnly><ChartOfAccounts business="layer" /></LayerRoute>} />
           <Route path="/layer/activity" element={<LayerRoute ownerOnly><Activity app="layer" /></LayerRoute>} />
           <Route path="/layer/feed" element={<LayerRoute><LayerFeedMill /></LayerRoute>} />
           <Route path="/layer/transactions" element={<LayerRoute><LayerTransactions /></LayerRoute>} />
