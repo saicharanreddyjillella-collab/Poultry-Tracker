@@ -50,9 +50,7 @@ test('supervisor receives it and farm stock goes up', async ({ page, request }) 
   const before = (await api(request, 'admin', 'GET', '/feed-stock/')).body.find(s => s.farm_name?.includes('Lakshmi') || s.farm_code === 'A1');
   await loginAs(page, 'sup_a', '/feed');
   const row = ordersTable(page).locator('tr', { hasText: 'Lakshmi Farm' }).filter({ has: page.locator('td', { hasText: /^33$/ }) });
-  await row.getByRole('button', { name: 'Confirm Delivery' }).click();
-  const confirm = page.getByRole('button', { name: /Confirm|Yes/ });
-  if (await confirm.count()) await confirm.first().click();
+  await row.getByRole('button', { name: 'Confirm Delivery' }).click();    // no second confirmation step
   await expect(row).toContainText(/delivered/i);
   const after = (await api(request, 'admin', 'GET', '/feed-stock/')).body.find(s => s.farm_name?.includes('Lakshmi') || s.farm_code === 'A1');
   expect(JSON.stringify(after)).not.toBe(JSON.stringify(before));
