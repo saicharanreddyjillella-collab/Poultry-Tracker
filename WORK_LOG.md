@@ -1555,3 +1555,8 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
 - Bugs found: the Layer migration test checked results with today's models while the books' tables were at an
   old step; it now finishes migrating first.
 - Tests: accounting/tests/test_groups.py (+ layer_farm migration test adjusted); e2e layer-accounts.spec.js.
+
+### Fix after B2: the groups list shows only your own businesses' groups
+- Asking for account groups without naming a business used to list every business's groups to anyone with an app
+  role. A manager now sees the shared tree and their own businesses' groups; the owner still sees all.
+- Test added in accounting/tests/test_groups.py.

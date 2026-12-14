@@ -58,9 +58,15 @@ class AccountGroupViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         from django.db.models import Q
+        from core.app_access import APPS, is_owner, roles
         qs = super().get_queryset()
         biz = business_param(self.request)
-        return qs.filter(Q(business='') | Q(business=biz)) if biz else qs
+        if biz:
+            return qs.filter(Q(business='') | Q(business=biz))
+        if is_owner(self.request.user):
+            return qs
+        # No business named: a manager still sees only the shared tree and their own businesses'.
+        return qs.filter(business__in=['', *(APPS[a][1] for a in roles(self.request.user))])
 
     def perform_create(self, serializer):
         _owner_only(self.request, 'the chart of accounts')
