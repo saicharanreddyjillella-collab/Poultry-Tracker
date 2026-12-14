@@ -66,10 +66,11 @@ test('the owner closes the flock only after the last birds are sold', async ({ p
 
   const report = page.getByRole('region', { name: 'Flock report' });
   await expect(report).toBeVisible();
-  const pnl = report.getByLabel('Flock profit and loss');
-  await expect(pnl.locator('tr', { hasText: /^Spent hens/ })).toContainText('₹69,000.00');   // 400 × 90 + 300 × 110
-  await expect(pnl.locator('.bill-final-net')).toContainText('₹69,000.00');                 // no costs in the seed for Batch-B
-  await expect(report).toContainText('Livability');
+  const income = report.getByRole('table', { name: 'Income' });
+  await expect(income.locator('tr', { hasText: 'Cull and spent-hen sales' })).toContainText('₹69,000.00');   // 400 × 90 + 300 × 110
+  const stands = report.getByRole('table', { name: 'Where it stands' });
+  await expect(stands.locator('tr', { hasText: 'as in the books' })).toContainText('₹69,000.00');   // no costs in the seed for Batch-B
+  await expect(report.getByLabel('Flock card')).toContainText('closed');
   await expect(report.getByRole('button', { name: 'Print' })).toBeVisible();
 
   await page.goto('/layer/flocks');
@@ -84,7 +85,7 @@ test('the owner reopens the flock', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Report to date' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reopen flock' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Report to date' }).click();
-  await expect(page.getByRole('region', { name: 'Flock report' })).toContainText('Spent hens');
+  await expect(page.getByRole('region', { name: 'Flock report' })).toContainText('spent-hen sales');
   const f = (await api(page.request, 'admin', 'GET', `/layer/flocks/${batchB}/`)).body;
   expect(f.status).toBe('ACTIVE');
   expect(f.closed_on).toBeNull();

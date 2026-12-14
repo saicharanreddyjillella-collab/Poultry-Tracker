@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { layerAPI, getErrorMessage } from '../api/client';
 import { todayISO } from '../utils/dates';
@@ -43,8 +43,8 @@ export default function LayerFlockDetail() {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();            // closing and reopening a flock is the owner's call
   const [showSell, setShowSell] = useState(false);
-  const [report, setReport] = useState(null);
-  const wantReport = useRef(false);         // an active flock shows its report only once asked for
+  const [wantReport, setWantReport] = useState(false);   // an active flock shows its report only once asked for
+  const [saved, setSaved] = useState(0);                 // bumps on every reload so the open report follows
   const [closing, setClosing] = useState(false);
   const [closeDate, setCloseDate] = useState(todayISO());
   const { run: saveWithApproval, dialogProps: reasonProps } = useApprovalSave();   // a back-dated entry asks for a reason
@@ -58,10 +58,7 @@ export default function LayerFlockDetail() {
         setSummary(s.data); setEntries(e.data); setProd(p.data);
         setFlock(f.data); setFarmSheds(sh.data.filter(x => x.farm === f.data.farm && x.active)); setMoves(mv.data);
         setLoading(false);
-        // A closed flock always shows its report; an active one only after "Report to date".
-        if (f.data.status === 'CLOSED' || wantReport.current) {
-          layerAPI.flockReport(id).then(r => setReport(r.data)).catch(() => {});
-        } else setReport(null);
+        setSaved(n => n + 1);
       })
       .catch(() => setLoading(false));
     changeRequestAPI.list({ app: 'layer', flock: id, status: 'pending' }).then(r => setPending(r.data)).catch(() => setPending([]));
@@ -82,10 +79,6 @@ export default function LayerFlockDetail() {
     } catch (err) { setError(errText(err)); }
   };
 
-  const showReportNow = () => {
-    wantReport.current = true;
-    layerAPI.flockReport(id).then(r => setReport(r.data)).catch(err => setError(errText(err)));
-  };
   const doClose = async () => {
     setClosing(false); setError(''); setMsg('');
     try {
@@ -99,7 +92,7 @@ export default function LayerFlockDetail() {
     setError(''); setMsg('');
     try {
       await layerAPI.reopenFlock(id);
-      wantReport.current = false;
+      setWantReport(false);
       setMsg('Flock reopened.');
       load();
     } catch (err) { setError(errText(err)); }
@@ -135,6 +128,7 @@ export default function LayerFlockDetail() {
 
   const s = summary;
   const profit = s.net_position >= 0;
+  const showReport = wantReport || flock?.status === 'CLOSED';      // a closed flock always shows its report
   const flockSheds = bySheds ? (flock?.sheds || []) : [];
   const split = flockSheds.length > 1;
 
@@ -149,7 +143,7 @@ export default function LayerFlockDetail() {
         </div>
         <div className="no-print" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           {s.status === 'ACTIVE' && <button className="btn btn-secondary" onClick={() => setShowSell(!showSell)}>Sell spent hens</button>}
-          {s.status === 'ACTIVE' && !report && <button className="btn btn-secondary" onClick={showReportNow}>Report to date</button>}
+          {s.status === 'ACTIVE' && !showReport && <button className="btn btn-secondary" onClick={() => setWantReport(true)}>Report to date</button>}
           {isAdmin && s.status === 'ACTIVE' && (
             <button className="btn btn-secondary" disabled={s.live_birds > 0} onClick={() => { setCloseDate(todayISO()); setClosing(true); }}>Close flock</button>)}
           {isAdmin && s.status !== 'ACTIVE' && <button className="btn btn-secondary" onClick={doReopen}>Reopen flock</button>}
@@ -169,7 +163,7 @@ export default function LayerFlockDetail() {
                        onDone={(m) => { setShowSell(false); setMsg(m); load(); }} />
       )}
 
-      {report && <FlockReport report={report} onPrint={() => window.print()} />}
+      {showReport && <FlockReport key={id} flockId={id} refreshKey={saved} />}
 
       {showDaily && (
         <Panel title="Daily entry">

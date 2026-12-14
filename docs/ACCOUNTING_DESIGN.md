@@ -328,7 +328,15 @@ The owner adds, renames, moves and deletes their own groups and moves ledgers (C
 type, nothing moves into or out of "Charged to flocks", and a business's own group takes only that
 business's ledgers. Grouped report layouts with drill-down come with B6.
 
-### 14.9 Still to come
+### 14.9 The flock report — `layer_farm/flock_report.py`
+Stores nothing. Money is the flock's cost centre (reversed vouchers out); birds, eggs and feed are the daily
+entries; "received" is each sale's paid share from receivables settlement (`paid_by_bill`) as at the date.
+*Shed share* is what an `Expense` split across flocks charged to it (labour stays on its own line). Eggs in
+stock at cost to produce (flock costs ÷ eggs laid) is a report estimate, never posted. A farm report sums the
+flocks' raw figures and works the ratios from the sums. Not yet: breed standards, eggs used on the farm,
+overhead sharing by bird-days / eggs / feed (G3), money by shed, Feeds batches (not on these books).
+
+### 14.10 Still to come
 GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), grouped reports with
 drill-down (B6), sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the
 core, and the Chicken Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand).

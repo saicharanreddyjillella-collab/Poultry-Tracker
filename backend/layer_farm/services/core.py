@@ -313,7 +313,8 @@ def create_expense(*, date, account_code, amount, mode='CASH',
         )
         return Expense.objects.create(
             date=date, account_code=account_code, amount=amount, mode=mode,
-            split_across_flocks=split_across_flocks, note=note, voucher=v,
+            # "Split" means shared by the farm; an expense given to one flock is that flock's own.
+            split_across_flocks=split_across_flocks and flock is None, note=note, voucher=v,
             created_by=user,
         )
 

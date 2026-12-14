@@ -1,10 +1,15 @@
+from datetime import date
 from decimal import Decimal
+
+from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from ..models import LayerFlock
-from ..production import COST_NAMES, production_summary, flock_report
+from ..models import LayerFarm, LayerFlock
+from ..flock_report import COST_LINES, INCOME_LINES, farm_report, flock_report, line_entries
+from ..production import COST_NAMES, production_summary
 from ..alerts import dashboard_alerts, stock_alerts
 
 
@@ -46,7 +51,6 @@ def dashboard(request):
     today's entry, eggs and laying % today, and the last 14 days of eggs."""
     from datetime import timedelta
     from django.db.models import Sum
-    from django.utils import timezone
     from ..models import DailyEntry
     from ..models import Shed
     from ..serializers import by_shed
@@ -149,14 +153,91 @@ def flock_production(request, flock_id):
     return Response(production_summary(f, request.query_params.get('shed')))
 
 
+def _report_dates(request):
+    """(as_of, period or None) from ?as_of=&from=&to=. A period without an end runs to the report date."""
+    today = timezone.localdate()
+
+    def day(name, default=None):
+        raw = request.query_params.get(name)
+        if not raw:
+            return default
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            raise ValidationError({'detail': 'Enter dates as YYYY-MM-DD.'})
+
+    as_of = day('as_of', today)
+    if as_of > today:
+        raise ValidationError({'detail': 'The report date cannot be in the future.'})
+    start = day('from')
+    if start is None:
+        return as_of, None
+    end = day('to', as_of)
+    if start > end:
+        raise ValidationError({'detail': 'The period must start on or before it ends.'})
+    if end > as_of:
+        raise ValidationError({'detail': 'The period must end on or before the report date.'})
+    return as_of, (start, end)
+
+
+def _flock_for_report(flock_id, as_of):
+    f = LayerFlock.objects.select_related('farm').filter(id=flock_id).first()
+    if f is None:
+        raise NotFound('Not found')
+    if as_of < f.placement_date:
+        raise ValidationError({'detail': f'{f.name} was placed on {f.placement_date:%d %b %Y}.'})
+    return f
+
+
+def _farm_flocks(request):
+    """(farm or None for all, its flocks) from ?farm=."""
+    flocks = LayerFlock.objects.select_related('farm').order_by('placement_date', 'id')
+    raw = request.query_params.get('farm')
+    if not raw:
+        return None, list(flocks)
+    farm = LayerFarm.objects.filter(id=raw).first() if raw.isdigit() else None
+    if farm is None:
+        raise NotFound('Not found')
+    return farm, list(flocks.filter(farm=farm))
+
+
+def _entries(request, flocks, as_of, period):
+    line = request.query_params.get('line')
+    if line not in dict(COST_LINES + INCOME_LINES):
+        raise ValidationError({'detail': 'Pick a cost or income line.'})
+    return Response(line_entries(flocks, line, as_of, period))
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def flock_report_view(request, flock_id):
-    """Whole-life report of a flock: birds, eggs, feed, and its profit (the close-out report)."""
-    f = LayerFlock.objects.select_related('farm').filter(id=flock_id).first()
-    if f is None:
-        return Response({'error': 'Not found'}, status=404)
-    return Response(flock_report(f))
+    """The flock report on any date (?as_of=), with a column for a period (?from=&to=)."""
+    as_of, period = _report_dates(request)
+    return Response(flock_report(_flock_for_report(flock_id, as_of), as_of, period))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def flock_report_entries(request, flock_id):
+    """The entries behind one line of a flock's report (?line=)."""
+    as_of, period = _report_dates(request)
+    return _entries(request, [_flock_for_report(flock_id, as_of)], as_of, period)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def farm_report_view(request):
+    """The same report added up for a farm (?farm=), or every farm."""
+    as_of, period = _report_dates(request)
+    farm, flocks = _farm_flocks(request)
+    return Response(farm_report(flocks, farm, as_of, period))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def farm_report_entries(request):
+    as_of, period = _report_dates(request)
+    return _entries(request, _farm_flocks(request)[1], as_of, period)
 
 
 @api_view(['GET'])

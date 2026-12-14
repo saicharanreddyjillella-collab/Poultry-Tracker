@@ -1560,3 +1560,17 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
 - Asking for account groups without naming a business used to list every business's groups to anyone with an app
   role. A manager now sees the shared tree and their own businesses' groups; the owner still sees all.
 - Test added in accounting/tests/test_groups.py.
+
+### Step 3: the flock report (accounting core)
+- A flock's page → "Report to date" now gives the full report for any date, with a second column for a chosen
+  period: birds, eggs, feed, costs by head (each per bird and per egg, and opening to its entries), income, money
+  received and still due by customer and age, profit, money tied up, payback, cost and break-even egg rate.
+- Reports → Farm report: the same for one farm or all, added up from the flocks.
+- Profit on the report is the flock's row in Reports → By flock. No figure in the books changed; no migration.
+- Shown on screen as not available yet: breed and breed standards, eggs used on the farm, NECC comparison, money
+  by shed. "Shed share" is the expenses split across flocks by live birds, until the month-end sharing rules.
+- "Eggs in stock at cost to produce" is an estimate on the report only.
+- Fixed on the way: an expense given to one flock through the API without saying "don't split" was recorded as
+  split (the screen already sent it correctly).
+- Feeds broiler batches are not covered: Feeds does not post to these books yet.
+- Tests: layer_farm/tests/test_flock_report.py (hand-worked figures); e2e layer-flock-report.spec.js.

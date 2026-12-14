@@ -4,9 +4,10 @@ import { accountingAPI } from '../api/client';
 import { Panel } from '../components/ui';
 import { todayISO, monthStartISO } from '../utils/dates';
 import useLoader from '../utils/useLoader';
+import FlockReport from '../components/FlockReport';
 
 const BIZ = 'layer';
-const TABS = ['P&L', 'By flock', 'Balance Sheet', 'Cash Book', 'Trial Balance'];
+const TABS = ['P&L', 'By flock', 'Farm report', 'Balance Sheet', 'Cash Book', 'Trial Balance'];
 const KIND = { FLOCK: 'Flock', SHED: 'Shed', BATCH: 'Batch', VEHICLE: 'Vehicle', OTHER: 'Other' };
 
 
@@ -21,6 +22,7 @@ export default function LayerReports() {
   const fmt = (n) => n != null ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
 
   useLoader(() => {
+    if (tab === 'Farm report') { ++ticket.current; return; }   // it loads itself, with its own dates
     setLoading(true);
     const p = { business: BIZ, from, to };
     const call =
@@ -49,11 +51,15 @@ export default function LayerReports() {
           {TABS.map(t => <button key={t} type="button" className={`seg-btn ${tab === t ? 'on' : ''}`} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
         </span>
         <span className="head-spacer" />
-        <label className="date-inline">From <input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
-        <label className="date-inline">To <input type="date" value={to} max={todayISO()} onChange={e => setTo(e.target.value)} /></label>
+        {tab !== 'Farm report' && (
+          <>
+            <label className="date-inline">From <input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
+            <label className="date-inline">To <input type="date" value={to} max={todayISO()} onChange={e => setTo(e.target.value)} /></label>
+          </>
+        )}
       </div>
 
-      {loading ? <p className="muted">Loading…</p> : !data ? <Panel label="Report"><p className="panel-body muted">No data.</p></Panel> : (
+      {tab === 'Farm report' ? <FlockReport /> : loading ? <p className="muted">Loading…</p> : !data ? <Panel label="Report"><p className="panel-body muted">No data.</p></Panel> : (
         <>
           {tab === 'P&L' && (() => {
             const pct = (n) => (Number(data.revenue) ? ` (${(Number(n) / Number(data.revenue) * 100).toFixed(1)}%)` : '');

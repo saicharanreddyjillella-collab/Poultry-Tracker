@@ -289,25 +289,15 @@ def test_flock_report_numbers(owner, worked_flock):
     r = owner.get(f'/api/layer/flocks/{f.id}/report/')
     assert r.status_code == 200
     d = r.json()
-    assert d['flock'] | {} == {'id': f.id, 'name': 'Batch-A', 'farm_name': 'Sai Ram Layers', 'status': 'ACTIVE',
-                              'placement_date': str(TODAY - 10 * DAY), 'closed_on': None,
-                              'age_at_placement_weeks': 0, 'days_kept': 10}
-    assert d['birds'] == {'housed': 1000, 'mortality': 10, 'culls': 0, 'sold': 400, 'live': 590,
-                          'mortality_pct': 1.0, 'livability_pct': 99.0}
-    e = d['eggs']
-    assert (e['total_eggs'], e['broken'], e['eggs_per_hen_housed'], e['eggs_in_stock'], e['peak_laying_pct']) == \
-        (1700, 10, 1.7, 1700 - 10 - 300, 90.9)
-    assert e['avg_laying_pct'] == round((80.8 + 90.9) / 2, 1)
-    assert d['feed'] == {'total_feed_kg': 200.0, 'feed_per_egg_g': round(200000 / 1700, 1),
-                         'feed_per_dozen_kg': round(200 * 12 / 1700, 3)}
-    m = d['money']
-    assert m['revenue_lines'] == [
-        {'name': 'Spent hens', 'code': 'CULLSALES', 'amount': 48000.0},
-        {'name': 'Eggs', 'code': 'EGGSALES', 'amount': 2000.0}]
-    assert m['cost_lines'] == [{'name': 'Chicks', 'code': 'CHICKPUR', 'amount': 30000.0}]
-    assert (m['revenue'], m['cost'], m['profit']) == (50000.0, 30000.0, 20000.0)
-    assert (m['cost_per_egg'], m['revenue_per_egg'], m['profit_per_egg'], m['profit_per_bird_housed']) == \
-        (17.65, 29.41, 11.76, 20.0)
+    c = d['to_date']
+    assert (d['flock']['status'], d['flock']['days_kept'], d['flock']['phase']) == ('ACTIVE', 10, 'Laying')
+    assert c['birds'] == {'placed': 1000, 'died': 10, 'culled': 0, 'sold': 400, 'alive': 590, 'mortality_pct': 1.0}
+    e = c['eggs']
+    assert (e['laid'], e['broken'], e['per_hen_housed'], e['in_stock']) == (1700, 10, 1.7, 1700 - 10 - 300)
+    assert c['feed']['kg'] == 200.0 and c['feed']['per_dozen_kg'] == round(200 * 12 / 1700, 3)
+    assert (c['income']['hens'], c['income']['eggs'], c['income']['billed']) == (48000, 2000, 50000)
+    assert c['costs']['chicks']['total'] == c['costs']['total']['total'] == 30000
+    assert c['standing']['profit'] == 20000 and c['standing']['cost_per_egg'] == 17.6471
 
 
 def test_report_of_a_closed_flock_and_one_without_eggs(owner, worked_flock, flock, farm):
@@ -315,10 +305,12 @@ def test_report_of_a_closed_flock_and_one_without_eggs(owner, worked_flock, floc
     close_flock(worked_flock, TODAY)
     d = owner.get(f'/api/layer/flocks/{worked_flock.id}/report/').json()
     assert d['flock']['status'] == 'CLOSED' and d['flock']['closed_on'] == str(TODAY)
-    assert d['birds']['live'] == 0 and d['birds']['sold'] == 990
+    assert d['to_date']['birds']['alive'] == 0 and d['to_date']['birds']['sold'] == 990
     empty = LayerFlock.objects.create(farm=farm, name='New', bird_count=100, placement_date=TODAY)
-    m = owner.get(f'/api/layer/flocks/{empty.id}/report/').json()['money']
-    assert m['profit_per_egg'] is None and m['cost_per_egg'] is None and m['profit_per_bird_housed'] == 0
+    d = owner.get(f'/api/layer/flocks/{empty.id}/report/').json()
+    s = d['to_date']['standing']
+    assert s['cost_per_egg'] is None and s['break_even_per_egg'] is None and s['profit'] == 0
+    assert d['payback'] == {'status': 'none'} and d['flock']['phase'] == 'Rearing'
     assert owner.get('/api/layer/flocks/99999/report/').status_code == 404
 
 
