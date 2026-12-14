@@ -272,6 +272,18 @@ def test_manager_reads_but_changes_nothing(manager):
     assert manager.get(f'{GROUPS}?business=layr').status_code in (400, 403)
 
 
+def test_without_a_business_a_manager_sees_only_their_own_groups(owner, manager):
+    mine = owner.post(GROUPS, {'name': 'Layer costs', 'parent': g('indirect_exp').id, 'business': 'layer'},
+                      format='json').data
+    theirs = owner.post(GROUPS, {'name': 'Chicken costs', 'parent': g('indirect_exp').id,
+                                 'business': 'chicken_center'}, format='json').data
+    names = {x['name'] for x in manager.get(GROUPS).data}
+    assert 'Layer costs' in names and 'Indirect Expenses' in names and 'Chicken costs' not in names
+    assert manager.get(f'{GROUPS}{mine["id"]}/').status_code == 200
+    assert manager.get(f'{GROUPS}{theirs["id"]}/').status_code == 404
+    assert {'Layer costs', 'Chicken costs'} <= {x['name'] for x in owner.get(GROUPS).data}
+
+
 def test_a_group_stays_in_its_business(owner):
     layer = owner.post(GROUPS, {'name': 'Layer costs', 'parent': g('indirect_exp').id, 'business': 'layer'}, format='json').data
     chicken = owner.post(GROUPS, {'name': 'Chicken costs', 'parent': g('indirect_exp').id, 'business': 'chicken_center'},
