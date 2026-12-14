@@ -28,6 +28,9 @@ one feature per commit, tests green, push after each:
      or weeks to go at the current rate; cost per egg against sale rate; break-even egg rate.
    - **Roll-up**: to shed and whole farm. The same report serves a Feeds broiler batch, with birds and
      kg sold in place of eggs.
+   *Built (14 Dec 2026) for Layer flocks and farms. Waiting on other work: breed and breed standards, eggs used
+   on the farm, the NECC comparison (parked), the shed share by rules (step 4), money by shed, and the Feeds
+   broiler batch (Feeds does not post to these books yet).*
 4. **G3 overhead sharing rules**: electricity, labour and so on, shared across flocks by bird-days,
    eggs or feed kg, run at month end, so the "shed share" line is real.
 5. **G1 fixed asset register with monthly depreciation**, charged to the shed or business.

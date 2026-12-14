@@ -69,6 +69,12 @@ def _settle(party, bills, pays):
     return paid, pool
 
 
+def paid_by_bill(party, side='receivable', upto=None):
+    """({voucher id: bill}, {voucher id: paid}) for every bill up to `upto`, settled bills included."""
+    bills, pays = _movements(party, side, upto)
+    return bills, _settle(party, bills, pays)[0]
+
+
 def open_items(party, side='receivable', upto=None, today=None):
     """Bills still open (part-paid or unpaid), oldest first, and money paid in advance.
 

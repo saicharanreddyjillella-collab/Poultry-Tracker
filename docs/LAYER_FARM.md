@@ -38,7 +38,7 @@ feed intake drop %; 0 turns one off), egg grades, sheds, other cost centres (a t
 - **Flocks** — place a flock (birds, date, age when placed — 0 for chicks reared here, e.g. 17 for
   point-of-lay birds; sheds when that switch is on). A flock's page shows production (daily or by week
   of age: laying %, eggs per hen housed, feed per bird / egg / dozen, egg weight, losses, with a
-  chart), corrections, birds per shed, spent-hen sales, closing, and the flock report.
+  chart), corrections, birds per shed, spent-hen sales, closing, and the flock report (below).
 - **Sales & purchases** — egg sale (makes an invoice; checked against egg stock and the trader's
   credit limit), purchases (make a supplier bill; stock comes in), feed to a flock, medicine / vaccine
   applied, collections and payments (set against picked bills, the rest to the oldest), expenses
@@ -46,6 +46,24 @@ feed intake drop %; 0 turns one off), egg grades, sheds, other cost centres (a t
 - **Feed Mill** — make feed from raw materials; its cost per kg comes from what went in.
 - **Stock** — feed, raw materials and medicine on hand at average cost, reorder levels, physical counts
   (differences valued at average cost), past counts.
+
+**The flock report** (flock page → *Report to date*; shown by itself once the flock is closed) runs to
+any report date, with a second column for a chosen period:
+- the flock card: farm, sheds, placed on, age, rearing or laying;
+- birds placed, died, culled, sold and alive; eggs laid (by grade when grading is on), hen-day % from the
+  day laying began, per hen housed, sold, broken, in stock; feed in kg, g per bird per day, kg per dozen;
+- costs — chicks, feed at batch cost, medicine and vaccines, labour, **shed share** (expenses split across
+  flocks), other — each in total, per bird and per egg, and each opens to its entries;
+- income — egg sales and average rate, spent hens, manure, eggs in stock at cost to produce (an estimate,
+  not in the books), money received, and what is still due by customer and age;
+- where it stands — profit or loss (the same as its row in *By flock*), money tied up, payback (the week
+  it covered its costs, or weeks to go at the last four weeks' rate), cost and sale rate per egg, and the
+  break-even egg rate;
+- by shed (birds, eggs, feed) when sheds are tracked.
+
+*Reports → Farm report* is the same for a whole farm or all farms, added up from the flocks. The report
+says on the line what it can't show yet: breed and breed standards, eggs used on the farm, the NECC
+rate, money by shed.
 
 **Accounts**
 - **Transactions** — everything posted, by kind; owner reverses a mistake (the record stays, marked
@@ -90,8 +108,7 @@ business total doesn't change; feed batches only move stock.
 3. **Sell eggs** (Sales & purchases → Egg Sale) — an invoice each time; collect money against it.
 4. **Watch** Today's alerts and the flock's weekly production.
 5. **End of lay**: sell the spent hens (flock page → Sell spent hens, by kg or per bird).
-6. **Close** it once no birds are left (owner). The flock report is its final result: eggs per hen
-   housed, livability, feed per dozen, revenue, costs, profit per egg and per bird housed.
+6. **Close** it once no birds are left (owner). The flock report is its final result.
 
 ## Not built yet
 

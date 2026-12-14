@@ -1,13 +1,11 @@
 """Day-by-day production of a flock (or one of its sheds): shared by the production report and
 the drop alerts, so both read the same numbers."""
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django.db.models import Avg, Sum
-from django.utils import timezone
 
 # Friendlier names for the flock's money lines (else the account's own name is shown).
 COST_NAMES = {'CHICKPUR': 'Chicks', 'FEEDUSED': 'Feed', 'MEDUSED': 'Medicine, vaccine, premix', 'OTHERUSED': 'Other costs'}
-INCOME_NAMES = {'CULLSALES': 'Spent hens', 'EGGSALES': 'Eggs'}
 
 
 def daily_rows(f, shed=None, since=None):
@@ -117,58 +115,4 @@ def production_summary(f, shed=None):
         'feed_per_dozen_kg': round(total_feed * 12 / cum_eggs, 3) if cum_eggs else None,
         'hen_housed_eggs': round(cum_eggs / housed, 1) if housed else None,
         'avg_egg_weight_g': round(sum(weighed) / len(weighed), 1) if weighed else None,
-    }
-
-
-def _money(x):
-    return Decimal(x).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-
-def flock_report(f):
-    """The close-out picture of a flock: birds, eggs, feed and what it earned and cost, whole life
-    to date (a closed flock's final report). Money is read from the flock's cost centre."""
-    s = production_summary(f)
-    housed = f.bird_count
-    mortality, culls, sold, live = f.total_mortality, f.total_culls, f.birds_sold, f.live_birds
-    total_eggs = s['total_eggs']
-    broken = f.daily_entries.aggregate(b=Sum('broken'))['b'] or 0
-    end = f.closed_on or timezone.localdate()
-
-    lines = f.cost_lines()
-    revenue_lines = [{'name': INCOME_NAMES.get(x['code'], x['name']), 'code': x['code'], 'amount': x['amount']}
-                     for x in lines if x['type'] == 'INCOME']
-    cost_lines = [{'name': COST_NAMES.get(x['code'], x['name']), 'code': x['code'], 'amount': x['amount']}
-                  for x in lines if x['type'] == 'EXPENSE']
-    revenue = sum((x['amount'] for x in revenue_lines), Decimal('0'))
-    cost = sum((x['amount'] for x in cost_lines), Decimal('0'))
-    profit = revenue - cost
-    per_egg = (lambda v: _money(v / total_eggs) if total_eggs else None)
-    return {
-        'flock': {
-            'id': f.id, 'name': f.name, 'farm_name': f.farm.name, 'status': f.status,
-            'placement_date': f.placement_date, 'closed_on': f.closed_on,
-            'age_at_placement_weeks': f.age_at_placement_weeks,
-            'days_kept': (end - f.placement_date).days,
-        },
-        'birds': {
-            'housed': housed, 'mortality': mortality, 'culls': culls, 'sold': sold, 'live': live,
-            'mortality_pct': round(mortality / housed * 100, 2) if housed else None,
-            'livability_pct': round((housed - mortality) / housed * 100, 1) if housed else None,
-        },
-        'eggs': {
-            'total_eggs': total_eggs, 'broken': broken,
-            'eggs_per_hen_housed': s['hen_housed_eggs'],
-            'avg_laying_pct': s['avg_laying_pct'], 'peak_laying_pct': s['peak_laying_pct'],
-            'peak_week': s['peak_week'], 'eggs_in_stock': f.egg_stock,
-        },
-        'feed': {
-            'total_feed_kg': s['total_feed_kg'], 'feed_per_egg_g': s['feed_per_egg_g'],
-            'feed_per_dozen_kg': s['feed_per_dozen_kg'],
-        },
-        'money': {
-            'revenue_lines': revenue_lines, 'cost_lines': cost_lines,
-            'revenue': revenue, 'cost': cost, 'profit': profit,
-            'cost_per_egg': per_egg(cost), 'revenue_per_egg': per_egg(revenue), 'profit_per_egg': per_egg(profit),
-            'profit_per_bird_housed': _money(profit / housed) if housed else None,
-        },
     }
