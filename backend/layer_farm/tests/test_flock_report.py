@@ -122,9 +122,10 @@ def test_to_date_figures(owner, story):
     i = c['income']
     assert (i['eggs'], i['hens'], i['manure'], i['billed']) == (5600, 10000, 700, 16300)
     assert (i['egg_rate_per_tray'], i['egg_rate_per_egg']) == (186.67, 6.2222)
-    assert (i['stock_value'], i['earned'], i['received']) == (18030.59, 34330.59, 1500)
+    # 790 eggs in stock: cost 22.82 an egg, but they sold at 5,600 ÷ 900 = 6.22 in the last four weeks → 4,915.56
+    assert (i['stock_value'], i['earned'], i['received']) == (4915.56, 21215.56, 1500)
     s = c['standing']
-    assert (s['profit'], s['profit_with_stock'], s['tied_up']) == (-22500, -4469.41, 37300)
+    assert (s['profit'], s['profit_with_stock'], s['tied_up']) == (-22500, -17584.44, 37300)
     assert (s['cost_per_egg'], s['sale_rate_per_egg']) == (22.8235, 6.2222)
     assert (s['break_even_per_egg'], s['break_even_per_tray']) == (16.5294, 495.88)
 
@@ -165,6 +166,8 @@ def test_an_earlier_report_date_leaves_later_things_out(owner, story):
     assert c['birds']['alive'] == 990 and c['birds']['sold'] == 0 and c['eggs']['laid'] == 800
     assert c['income']['billed'] == 0 and d['due'] == []
     assert c['costs']['feed']['total'] == 4000
+    # no sales in the last four weeks yet, so the 790 eggs in stock are valued at cost: 36,800 × 790 ÷ 800
+    assert (c['eggs']['in_stock'], c['income']['stock_value']) == (790, 36340)
     assert d['payback'] == {'status': 'not'}
     # before the first egg the flock is still rearing
     assert get(owner, story['a'], f'?as_of={ago(11)}')['flock']['phase'] == 'Rearing'

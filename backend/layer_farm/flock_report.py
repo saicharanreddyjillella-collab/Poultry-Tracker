@@ -174,8 +174,10 @@ class FlockBooks:
         }
 
     def _stock_value(self, end):
-        """Eggs on hand at `end` at what they cost to produce: the flock's costs ÷ eggs laid so far.
-        An estimate for this report; the books don't carry egg stock."""
+        """Eggs on hand at `end` at the lower of what they cost to produce (the flock's costs ÷ eggs
+        laid so far) and what they have lately sold for (this flock's egg sales in the last four weeks;
+        cost when there were none) — stock is never shown above what it would fetch. An estimate for this
+        report; the books don't carry egg stock."""
         upto = [r for r in self.days if r['_date'] <= end]
         laid = sum(r['eggs'] for r in upto)
         stock = (sum(r['eggs'] - r['broken'] for r in upto)
@@ -183,7 +185,12 @@ class FlockBooks:
         if not laid or stock <= 0:
             return ZERO
         cost = sum((a for d, _, a, income, _ in self.money if not income and d <= end), ZERO)
-        return _money(cost * stock / laid)
+        value = cost * stock / laid
+        recent = [s for s in self.egg_sales if end - timedelta(days=PAYBACK_DAYS) < s.date <= end]
+        sold = int(sum((s.trays for s in recent), ZERO) * EGGS_PER_TRAY)
+        if sold:
+            value = min(value, sum((s.amount for s in recent), ZERO) * stock / sold)
+        return _money(value)
 
 
 def _empty():

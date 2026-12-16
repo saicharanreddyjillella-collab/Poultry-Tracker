@@ -54,7 +54,7 @@ any report date, with a second column for a chosen period:
   day laying began, per hen housed, sold, broken, in stock; feed in kg, g per bird per day, kg per dozen;
 - costs — chicks, feed at batch cost, medicine and vaccines, labour, **shed share** (expenses split across
   flocks), other — each in total, per bird and per egg, and each opens to its entries;
-- income — egg sales and average rate, spent hens, manure, eggs in stock at cost to produce (an estimate,
+- income — egg sales and average rate, spent hens, manure, eggs in stock at the lower of cost to produce and the last four weeks' egg rate (an estimate,
   not in the books), money received, and what is still due by customer and age;
 - where it stands — profit or loss (the same as its row in *By flock*), money tied up, payback (the week
   it covered its costs, or weeks to go at the last four weeks' rate), cost and sale rate per egg, and the

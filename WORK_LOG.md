@@ -1585,3 +1585,10 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
   split (the screen already sent it correctly).
 - Feeds broiler batches are not covered: Feeds does not post to these books yet.
 - Tests: layer_farm/tests/test_flock_report.py (hand-worked figures); e2e layer-flock-report.spec.js.
+
+### Fix after step 3: eggs in stock at the lower of cost and sale rate
+- On the flock report, eggs in stock are now valued at the lower of the flock's cost per egg and the average rate
+  its eggs sold at in the last four weeks (cost when it sold none), so stock is never shown above what it would
+  fetch. This only changes the report's "eggs in stock", "total earned" and "profit counting eggs in stock" lines;
+  the books are untouched.
+- Tests: figures in test_flock_report.py reworked by hand (790 eggs: 5,600 ÷ 900 = ₹6.22 an egg → ₹4,915.56).
