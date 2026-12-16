@@ -332,7 +332,7 @@ business's ledgers. Grouped report layouts with drill-down come with B6.
 Stores nothing. Money is the flock's cost centre (reversed vouchers out); birds, eggs and feed are the daily
 entries; "received" is each sale's paid share from receivables settlement (`paid_by_bill`) as at the date.
 *Shed share* is what an `Expense` split across flocks charged to it (labour stays on its own line). Eggs in
-stock at cost to produce (flock costs ÷ eggs laid) is a report estimate, never posted. A farm report sums the
+stock at the lower of cost to produce (flock costs ÷ eggs laid) and the flock's last four weeks' average egg rate (cost when it sold none) is a report estimate, never posted. A farm report sums the
 flocks' raw figures and works the ratios from the sums. Not yet: breed standards, eggs used on the farm,
 overhead sharing by bird-days / eggs / feed (G3), money by shed, Feeds batches (not on these books).
 

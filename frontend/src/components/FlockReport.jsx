@@ -189,7 +189,7 @@ function Body({ r, opener, entriesFor, open }) {
       note: "The daily NECC rate isn't recorded yet, so there is no comparison." },
     { label: 'Billed in all', value: c => rupees(c.income.billed), strong: true },
     { label: 'Eggs in stock, at cost to produce', value: c => rupees(c.income.stock_value),
-      note: "An estimate at the flock's cost per egg; it is not in the books." },
+      note: "An estimate: the lower of the flock's cost per egg and the last four weeks' egg rate. It is not in the books." },
     { label: 'Total earned', value: c => rupees(c.income.earned), strong: true },
     { label: 'Money received', value: c => rupees(c.income.received) },
   ];
