@@ -33,6 +33,8 @@ one feature per commit, tests green, push after each:
    broiler batch (Feeds does not post to these books yet).*
 4. **G3 overhead sharing rules**: electricity, labour and so on, shared across flocks by bird-days,
    eggs or feed kg, run at month end, so the "shed share" line is real.
+   *Built (17 Dec 2026) for Layer, behind the switch "Share overheads at month end". Sharing is to flocks; money
+   by shed needs shed cost centres and comes with step 5.*
 5. **G1 fixed asset register with monthly depreciation**, charged to the shed or business.
 6. Then **B3–B6** (contra and credit/debit notes only; GST on purchases only; bank ticking; core
    reports with drill-down), then **B7, B8, F13, G4**, then the rest as use shows the need.

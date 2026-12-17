@@ -23,6 +23,7 @@ sale, purchase and payment is in one set of accounts with the other businesses.
 |---|---|---|
 | Track flocks by shed | a flock is entered and reported as one | flocks can be split across sheds; one daily entry per shed; birds can be moved between sheds |
 | Grade eggs | the daily entry takes just the number of eggs | from the day it's switched on, good eggs are entered by grade; stock and sales go by grade; earlier days stay plain counts |
+| Share overheads at month end | a shared expense is split across the flocks by live birds the day it is entered | costs with a rule wait, and are split after the month is over by bird-days, eggs laid or feed kg; only expenses from the day it is switched on |
 
 Also in Settings: edit window (days), alert margins (laying drop in points, deaths % of birds a day,
 feed intake drop %; 0 turns one off), egg grades, sheds, other cost centres (a tractor, a shed…).
@@ -79,6 +80,10 @@ rate, money by shed.
   WhatsApp name; stock method and GST registration (asks to confirm).
 - Owner: **Chart of accounts** — the group tree (as in Tally) with every ledger under its group; add your own
   groups, move ledgers (a move that changes how a ledger is read asks first).
+- Owner: **Share overheads** (when that switch is on) — give a running cost a rule (electricity by bird-days,
+  labour by eggs, fuel by feed kg…). Expenses of that kind then wait, and after the month is over one button
+  splits them across the flocks: the preview shows each flock's figure and share first. The farm's profit
+  doesn't change, running it again only picks up late bills, and a share can be undone.
 - Owner: **Day Close** (lock the books up to a date), **Activity** (who changed what), **Settings**.
 
 ## How profit is worked out

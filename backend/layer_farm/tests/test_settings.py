@@ -10,6 +10,7 @@ def test_layer_page_lists_its_settings_in_groups(auth_admin):
     assert got == {
         'layer_track_by_shed': (False, 'How the farm is kept'),
         'layer_egg_grading': (False, 'How the farm is kept'),
+        'layer_overhead_rules': (False, 'How the farm is kept'),
         'layer_edit_window_days': (3, 'Edits'),
         'layer_alert_laying_drop': (5, 'Alerts'),
         'layer_alert_mortality_pct': (0.1, 'Alerts'),

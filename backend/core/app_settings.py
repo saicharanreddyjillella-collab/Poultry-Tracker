@@ -29,6 +29,15 @@ SETTINGS = {
                        'grade and each grade is sold on its own. Days before that stay as plain egg counts.',
         'type': 'bool', 'default': False, 'group': 'How the farm is kept', 'dated': True,
     },
+    'layer_overhead_rules': {
+        'app': 'layer',
+        'name': 'Share overheads at month end',
+        'description': 'Off: a shared expense (electricity, rent…) is split across the flocks by live birds the day '
+                       'it is entered. On: heads you give a rule (by bird-days, eggs or feed) wait, and at month end '
+                       'Share overheads splits what is waiting across the flocks. Only expenses from the day it is '
+                       'switched on are included; past months do not change.',
+        'type': 'bool', 'default': False, 'group': 'How the farm is kept', 'dated': True,
+    },
     'layer_edit_window_days': {
         'app': 'layer',
         'name': 'Edit window (days)',

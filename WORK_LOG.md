@@ -1592,3 +1592,16 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
   fetch. This only changes the report's "eggs in stock", "total earned" and "profit counting eggs in stock" lines;
   the books are untouched.
 - Tests: figures in test_flock_report.py reworked by hand (790 eggs: 5,600 ÷ 900 = ₹6.22 an egg → ₹4,915.56).
+
+### Step 4: overhead sharing rules (accounting core, G3)
+- New switch in Layer Settings, off by default: "Share overheads at month end". With it on, the owner gives a
+  running cost a rule (bird-days, eggs laid or feed kg); those expenses wait, and after the month is over
+  Accounts → Share overheads splits them across the flocks, with a preview first and an Undo after.
+- In the books it is one journal per cost: the same account debited per flock and credited for the farm, so net
+  profit doesn't change. Only expenses from the day the switch is turned on are included; past months don't move.
+- The flock report's "Shed share" includes these shares and says if earlier months are still waiting. Shared
+  labour stays on the labour line.
+- With the switch off, or for a cost with no rule, nothing changes (split by live birds on entry).
+- Not included: money by shed (comes with fixed assets, which needs shed cost centres too).
+- Migration layer_farm 0011 (two new tables, no data moved).
+- Tests: layer_farm/tests/test_overheads.py (hand-worked shares); e2e layer-overheads.spec.js.

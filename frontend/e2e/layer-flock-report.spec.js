@@ -27,7 +27,7 @@ test('the owner reads a flock to date, opens a cost and picks a period', async (
   await expect(line(page, 'Costs', 'Labour and supervision')).toContainText('₹3,000.00');
   // Batch-A carries 995 of the 1,495 live birds on the two laying flocks
   await expect(line(page, 'Costs', 'Shed share')).toContainText('₹998.33');
-  await expect(line(page, 'Costs', 'Shed share')).toContainText('split by live birds');
+  await expect(line(page, 'Costs', 'Shed share')).toContainText('shared expenses');
   await expect(line(page, 'Income', 'Egg sales billed')).toContainText('₹17,000.00');
   await expect(line(page, 'Income', 'Average egg rate')).toContainText('NECC');
   await expect(line(page, 'Production', 'Eggs used on the farm')).toContainText('Not recorded yet');

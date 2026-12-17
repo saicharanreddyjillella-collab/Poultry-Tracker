@@ -83,7 +83,7 @@ class FlockBooks:
             elif line in ('eggs', 'hens', 'manure', None):
                 line = 'labour' if any(w in e.account.name.lower() for w in _LABOUR_WORDS) else None
             if line is None:
-                line = 'shed_share' if e.voucher_id in shared else 'other'
+                line = 'shed_share' if e.voucher_id in shared or e.voucher.source_module == 'layer.overhead' else 'other'
             out.append((e.voucher.date, line, amount, income, e))
         return out
 
@@ -343,8 +343,11 @@ def _build(books, as_of, period):
         columns['period'] = _column(_add([_empty(), *(b.raw(period[0], period[1], cache) for b in books)]),
                                     to_date=False, grade_names=grade_names, grading=grading)
     due = _due_rows([b.collected(as_of, cache)[1] for b in books], as_of)
+    from .services.overheads import waiting_before
     return {
         'as_of': str(as_of),
+        # Shared costs of months already over that haven't been split across the flocks yet.
+        'unshared': waiting_before(as_of.replace(day=1)),
         'period_dates': {'from': str(period[0]), 'to': str(period[1])} if period else None,
         **columns,
         'cost_lines': [{'key': k, 'name': n} for k, n in COST_LINES],

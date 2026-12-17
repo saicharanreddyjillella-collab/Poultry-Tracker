@@ -74,7 +74,7 @@ code). Ask for an Opus review (`/model opus`) of anything touching the books bef
   reopening flocks, day close, approving old edits. Owner-only Layer URLs go in
   `APP_ADMIN_ONLY` (`core/app_access.py`).
 - **Admin switches, off by default:** track flocks by shed; egg grading (starts the day it's turned
-  on). New optional features follow this pattern (`core/app_settings.py`).
+  on); share overheads at month end. New optional features follow this pattern (`core/app_settings.py`).
 - Edits older than the edit window (default 3 days) need a reason and the owner's approval.
 - Layer tracks by flock; a flock's age counts its age at placement (point-of-lay birds).
 - Dates are the farm's day (`timezone.localdate()`, IST), never the server's UTC date.

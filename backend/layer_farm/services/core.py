@@ -267,6 +267,13 @@ def apply_to_flock(*, flock, kind, date, amount, item=None, qty=0, note='', user
 
 # ───────────────────── EXPENSE (split across flocks) ─────────────────────
 
+def _waits_for_month_end(code, day):
+    """With "Share overheads at month end" on and a rule for this head, a shared expense waits for the run
+    instead of being split on the spot (imported here: overheads builds on this module)."""
+    from .overheads import waits_for_month_end
+    return waits_for_month_end(code, day)
+
+
 def create_expense(*, date, account_code, amount, mode='CASH',
                    split_across_flocks=True, flock=None, note='', user=None):
     """General expense. Dr <expense head> / Cr Cash. Then charge it to flock
@@ -288,7 +295,7 @@ def create_expense(*, date, account_code, amount, mode='CASH',
     if flock:
         _check_flock_day(flock, date)
         shares = [(flock, amount)]
-    elif split_across_flocks:
+    elif split_across_flocks and not _waits_for_month_end(account_code, date):
         active = list(LayerFlock.objects.filter(status='ACTIVE', placement_date__lte=date))
         total_birds = sum(f.live_birds for f in active) or 0
         if active and total_birds > 0:
