@@ -81,7 +81,7 @@ Role tests must use real JWT clients; `force_authenticate` skips the gate.
 | `/api/accounting/` | accounting | `businesses/` (settings per business; owner edits), `groups/` (the group tree), `accounts/` (each in a group), `parties/` (+ `open-items/`, `statement/`), `cost-centres/`, `vouchers/`, `reports/{party,account,trial-balance,pnl,balance-sheet,cash-book,outstanding,ageing,cost-centres}/`, `book-lock/` |
 | `/api/invoicing/` | invoicing | `invoices/` (+ `send/`, `cancel/`) |
 | `/api/inventory/` | inventory | `units/`, `items/`, `movements/`, `stock-on-hand/`, `stock-value/`, `counts/` |
-| `/api/layer/` | layer_farm | `farms/`, `sheds/`, `shed-transfers/`, `report/farm/` (+ `entries/`), `flocks/` (+ `summary/`, `production/`, `report/` (+ `entries/`), `costs/`, `close/`, `reopen/`), `daily-entries/`, `egg-grades/`, `dashboard/`, `egg-sales/`, `bird-sales/`, `purchases/`, `feed-batches/`, `feed-to-flock/`, `applications/`, `collections/`, `payments/`, `expenses/`, `opening/…`, `reverse/<kind>/<id>/` |
+| `/api/layer/` | layer_farm | `farms/`, `sheds/`, `shed-transfers/`, `report/farm/` (+ `entries/`), `flocks/` (+ `summary/`, `production/`, `report/` (+ `entries/`), `costs/`, `close/`, `reopen/`), `daily-entries/`, `egg-grades/`, `overhead-rules/`, `overhead/…`, `dashboard/`, `egg-sales/`, `bird-sales/`, `purchases/`, `feed-batches/`, `feed-to-flock/`, `applications/`, `collections/`, `payments/`, `expenses/`, `opening/…`, `reverse/<kind>/<id>/` |
 | `/api/chicken/` | chicken_center | sales, purchases, collections, ledgers, exports |
 
 ## Frontend

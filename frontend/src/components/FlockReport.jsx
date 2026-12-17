@@ -177,7 +177,7 @@ function Body({ r, opener, entriesFor, open }) {
   const costRows = [
     ...r.cost_lines.map(l => ({
       label: l.name, value: c => rupees(c.costs[l.key].total), sub: perHeadAndEgg(l.key), ...opener(l.key),
-      note: l.key === 'shed_share' && 'Shared expenses, split by live birds on the day each was entered (shared labour is on the labour line). Month-end sharing by bird-days, eggs or feed comes in the next step.',
+      note: l.key === 'shed_share' && `This flock's part of the farm's shared expenses, split when entered or by the month-end rules (shared labour is on the labour line).${Number(r.unshared) > 0 ? ` ${rupees(r.unshared)} of costs from earlier months is still waiting to be shared.` : ''}`,
     })),
     { label: 'Total costs', value: c => rupees(c.costs.total.total), sub: perHeadAndEgg('total'), strong: true },
   ];
@@ -281,7 +281,7 @@ function Body({ r, opener, entriesFor, open }) {
       <Panel title="Where it stands"><Figures label="Where it stands" rows={standingRows} data={r} /></Panel>
 
       {r.sheds.length > 0 && (
-        <Panel title="By shed" actions={<span className="muted small">Money isn't split by shed yet; it comes with overhead sharing.</span>}>
+        <Panel title="By shed" actions={<span className="muted small">Money isn't split by shed yet; it comes with fixed assets.</span>}>
           <div className="table-wrapper">
             <table className="data-table cards-on-phone" aria-label="By shed">
               <thead><tr><th>Shed</th><th className="r">Alive</th><th className="r">Eggs</th><th className="r">Hen-day %</th><th className="r">Feed kg</th>{r.period_dates && <th className="r">Eggs in period</th>}</tr></thead>

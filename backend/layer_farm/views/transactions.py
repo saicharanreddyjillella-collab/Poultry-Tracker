@@ -269,10 +269,12 @@ def expenses(request):
 
 # ─── REVERSE ───
 
+from ..models import OverheadRun  # noqa: E402  (a month-end share is undone like any entry)
+
 _MODEL_MAP = {
     'purchase': Purchase, 'feed-batch': FeedBatch, 'feed-to-flock': FeedToFlock,
     'application': Application, 'egg-sale': EggSale, 'bird-sale': BirdSale, 'collection': Collection,
-    'payment': Payment, 'expense': Expense,
+    'payment': Payment, 'expense': Expense, 'overhead-run': OverheadRun,
 }
 
 

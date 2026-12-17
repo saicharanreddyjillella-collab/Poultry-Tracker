@@ -9,6 +9,7 @@ router.register('shed-transfers', views.ShedTransferViewSet)
 router.register('flocks', views.FlockViewSet)
 router.register('daily-entries', views.DailyEntryViewSet)
 router.register('egg-grades', views.EggGradeViewSet)
+router.register('overhead-rules', views.OverheadRuleViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),
@@ -22,6 +23,10 @@ urlpatterns = [
     path('report/farm/entries/', views.farm_report_entries),
     path('flocks/<int:flock_id>/close/', views.close_flock_view),
     path('flocks/<int:flock_id>/reopen/', views.reopen_flock_view),
+    path('overhead/heads/', views.overhead_heads),
+    path('overhead/preview/', views.overhead_preview),
+    path('overhead/run/', views.overhead_run),
+    path('overhead/runs/', views.overhead_runs),
     path('bird-sales/', views.bird_sales),
     path('feed-stock/', views.feed_stock),
     path('purchases/', views.purchases),

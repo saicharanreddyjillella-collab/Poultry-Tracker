@@ -24,6 +24,7 @@ APP_ADMIN_ONLY = {
     'layer': (
         re.compile(r'^/api/layer/reverse/'),            # undoing a posted transaction
         re.compile(r'^/api/layer/opening/'),            # opening balances
+        re.compile(r'^/api/layer/overhead'),            # sharing overheads across flocks (rules, month-end run)
         re.compile(r'^/api/layer/sheds/'),              # shed set-up (reads are open below)
         re.compile(r'^/api/layer/egg-grades/'),         # egg grade set-up (reads are open)
         re.compile(r'^/api/layer/flocks/\d+/(close|reopen)/'),   # closing a flock out is the owner's call

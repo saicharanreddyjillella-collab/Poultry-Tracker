@@ -14,6 +14,19 @@ class LayerFarmConfig(AppConfig):
         post_save.connect(_flock_centre, sender='layer_farm.LayerFlock', dispatch_uid='layer_flock_centre')
         from core.app_settings import GUARDS
         GUARDS.setdefault('layer_track_by_shed', []).append(_split_flocks_block_shed_off)
+        GUARDS.setdefault('layer_overhead_rules', []).append(_waiting_overheads_block_switch_off)
+
+
+def _waiting_overheads_block_switch_off(old, new):
+    """Bills waiting for the month-end run would never be shared if the switch went off (and switching
+    it on again starts from that later day)."""
+    if old and not new:
+        from .services.overheads import waiting_now
+        left = waiting_now()
+        if left:
+            what = ', '.join(f'{name} ₹{amount:,.2f}' for _, name, amount in left)
+            return f"Still waiting to be shared: {what}. Share it on Share overheads (or undo those bills) before turning this off."
+    return None
 
 
 def _flock_centre(sender, instance, raw=False, **kw):

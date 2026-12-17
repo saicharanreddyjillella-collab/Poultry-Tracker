@@ -22,6 +22,8 @@ import LayerInvoices from './pages/LayerInvoices';
 import LayerStock from './pages/LayerStock';
 import InvoiceView from './pages/InvoiceView';
 import LayerDayClose from './pages/LayerDayClose';
+import LayerOverheads from './pages/LayerOverheads';
+import useLayerRules from './utils/useLayerRules';
 import './App.css';
 import './styles/print.css';
 import './styles/bill.css';
@@ -67,6 +69,7 @@ function LayerRoute({ children, ownerOnly }) {
 
 function LayerShell({ children }) {
   const { isAdmin } = useAuth();
+  const rules = useLayerRules();
   const groups = [
     { label: 'Farm', links: [
       { to: '/layer', label: 'Today', icon: 'today', end: true },
@@ -84,6 +87,7 @@ function LayerShell({ children }) {
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
       ...(isAdmin ? [                                   // owner only
         { to: '/layer/accounts', label: 'Chart of accounts', icon: 'ledger' },
+        ...(rules?.layer_overhead_rules ? [{ to: '/layer/overheads', label: 'Share overheads', icon: 'ledger' }] : []),
         { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
         { to: '/layer/activity', label: 'Activity', icon: 'reports' },
         { to: '/layer/settings', label: 'Settings', icon: 'settings' },
@@ -132,6 +136,7 @@ function AppRoutes() {
           <Route path="/layer/invoices" element={<LayerRoute><LayerInvoices /></LayerRoute>} />
           <Route path="/layer/stock" element={<LayerRoute><LayerStock /></LayerRoute>} />
           <Route path="/layer/invoices/:id" element={<LayerRoute><InvoiceView /></LayerRoute>} />
+          <Route path="/layer/overheads" element={<LayerRoute ownerOnly><LayerOverheads /></LayerRoute>} />
           <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

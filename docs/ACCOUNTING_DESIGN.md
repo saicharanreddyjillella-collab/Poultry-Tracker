@@ -334,9 +334,17 @@ entries; "received" is each sale's paid share from receivables settlement (`paid
 *Shed share* is what an `Expense` split across flocks charged to it (labour stays on its own line). Eggs in
 stock at the lower of cost to produce (flock costs ÷ eggs laid) and the flock's last four weeks' average egg rate (cost when it sold none) is a report estimate, never posted. A farm report sums the
 flocks' raw figures and works the ratios from the sums. Not yet: breed standards, eggs used on the farm,
-overhead sharing by bird-days / eggs / feed (G3), money by shed, Feeds batches (not on these books).
+money by shed, Feeds batches (not on these books).
 
-### 14.10 Still to come
+### 14.10 Overhead sharing (G3) — `layer_farm/services/overheads.py`
+Behind the admin switch `layer_overhead_rules`. A shared expense whose head has an `OverheadRule` is posted with
+no cost centre. After the month ends, `run()` posts one journal per head dated the last day of the month: the head
+debited once per flock (tagged to its cost centre) by bird-days, eggs laid or feed kg, and credited once untagged.
+Same account both sides, so the P&L doesn't move. "Waiting" is just the head's untagged entries in the month from
+the switch-on day, so re-runs are safe and reversing the journal undoes a share. `OverheadRun` links the voucher
+and keeps the figures the shares were worked from.
+
+### 14.11 Still to come
 GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), grouped reports with
 drill-down (B6), sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the
 core, and the Chicken Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand).
