@@ -45,7 +45,11 @@ test('the admin approves it from Approvals and records a part payment, then the 
   await expect(box).toContainText('Paid');
   await expect(box.getByRole('button', { name: '+ Record payment' })).toHaveCount(0);
   await page.goto('/approvals');
-  await expect(page.getByText('Every approved bill is paid.')).toBeVisible();
+  // The list starts empty (and says "Every approved bill is paid.") until it has loaded, so wait for the
+  // seeded Ganga Farm bill, which really is still unpaid, and check the one just paid is gone.
+  const stillToPay = page.getByRole('region', { name: 'Approved bills still to pay' });
+  await expect(stillToPay).toContainText('Ganga Farm');
+  await expect(stillToPay).not.toContainText('Krishna Farm');
 });
 
 test('the supervisor sees the payments but cannot change them', async ({ page }) => {
