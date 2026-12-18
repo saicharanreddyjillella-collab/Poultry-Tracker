@@ -352,7 +352,22 @@ reversing the journal undoes a share. `AllocationRun` links the voucher and keep
 from. Apps register their switch and their bases; Layer's are bird-days, eggs laid and feed kg, behind the admin
 switch `layer_overhead_rules` (`layer_farm/services/overheads.py`).
 
-### 14.11 Still to come
+### 14.11 Fixed assets and depreciation (G1) — `accounting/services/assets.py`
+`FixedAsset` (cost, in-use date, WDV or straight line, rate, value left, optional cost centre) sits on a ledger in the
+Fixed Assets group. Buying posts Dr asset ledger / Cr cash, bank or supplier (or Opening Balance Equity for an asset
+owned before the books). The monthly run (`preview`/`run`/`undo`, like allocation) posts one journal dated month end:
+Dr Depreciation (tagged to the asset's cost centre, else untagged) / Cr Accumulated depreciation (a contra-asset in
+Fixed Assets, so the balance sheet shows cost less depreciation). A year's amount is straight-line (cost − residual) ×
+rate, or WDV (book value when the year/charging began) × rate; a month takes the year's amount by days to month end
+less what the year already has, so twelve months add to the year exactly. Months go in order and only the latest can
+be undone. Selling posts depreciation to the sale day, removes cost and accumulated depreciation, takes the money (or
+the buyer's account) and puts the difference on Gain or Loss on sale of assets. `DepreciationLine` keeps each month's
+figure per asset and counts while its voucher stands. Shed depreciation reaches flocks with no special code: untagged
+Depreciation can be given an `AllocationRule` like any overhead; `allocation.check_month` refuses to share a month
+until its depreciation is posted, and depreciation can't be redone or undone under a share. Owner changes; anyone with
+the business may look. Layer's page is behind the switch `layer_fixed_assets`.
+
+### 14.12 Still to come
 GST (C9, optional per business), bank and cash reconciliation (C13), Tally's voucher types and reports (grouped
 layouts with drill-down: B6), sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the core, and the Chicken
 Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand). The build plan

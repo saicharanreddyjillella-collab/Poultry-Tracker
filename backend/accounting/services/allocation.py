@@ -89,6 +89,8 @@ def check_month(business, month):
         raise ValidationError(f"{first:%B %Y} isn't over yet. Share it after {last:%d %b}.")
     if last < since:
         raise ValidationError(f"Sharing starts from {since:%d %b %Y}; {first:%B %Y} was already split {_BUSINESSES[business]['split_before']}.")
+    from . import assets                      # depreciation, if it is shared, has to be posted first
+    assets.check_ready_for_sharing(business, first)
     return first, last
 
 

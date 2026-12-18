@@ -10,3 +10,4 @@ from .group import AccountGroup
 __all__ = ['Account', 'Party', 'Voucher', 'Entry', 'BookLock', 'BillAllocation', 'CostCentre', 'Business', 'AccountGroup']
 from .allocation import AllocationRule, AllocationRun  # noqa: E402,F401
 from .reporting import ReportLine, ReportLineAssignment  # noqa: E402,F401
+from .assets import FixedAsset, DepreciationRun, DepreciationLine  # noqa: E402,F401

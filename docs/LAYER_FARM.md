@@ -23,6 +23,7 @@ sale, purchase and payment is in one set of accounts with the other businesses.
 |---|---|---|
 | Track flocks by shed | a flock is entered and reported as one | flocks can be split across sheds; one daily entry per shed; birds can be moved between sheds |
 | Grade eggs | the daily entry takes just the number of eggs | from the day it's switched on, good eggs are entered by grade; stock and sales go by grade; earlier days stay plain counts |
+| Fixed asset register | no Fixed assets page | owner keeps sheds and equipment in a register, posts depreciation monthly, sells with gain or loss; give Depreciation a sharing rule to reach the flocks |
 | Share overheads at month end | a shared expense is split across the flocks by live birds the day it is entered | costs with a rule wait, and are split after the month is over by bird-days, eggs laid or feed kg; only expenses from the day it is switched on |
 
 Also in Settings: edit window (days), alert margins (laying drop in points, deaths % of birds a day,
@@ -84,6 +85,10 @@ rate, money by shed.
   labour by eggs, fuel by feed kg…). Expenses of that kind then wait, and after the month is over one button
   splits them across the flocks: the preview shows each flock's figure and share first. The farm's profit
   doesn't change, running it again only picks up late bills, and a share can be undone.
+- Owner: **Fixed assets** (when that switch is on) — add a shed or machine (cost, date, rate, reducing balance or
+  straight line); each month, once it is over, one button posts the depreciation (months go in order, the latest can be
+  undone). Selling shows the gain or loss before you confirm. To put shed depreciation on the flocks, leave the asset
+  "charged to the business" and give Depreciation a rule on **Share overheads**; post the month's depreciation first.
 - Owner: **Day Close** (lock the books up to a date), **Activity** (who changed what), **Settings**.
 
 ## How profit is worked out

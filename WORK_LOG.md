@@ -1636,3 +1636,20 @@ and no figure changed.
 - Old migrations keep frozen copies of the data they used, so an old database upgrades the way it always did.
 - Checked: every report and ledger entry in the Layer tests identical; an old database migrated gives byte-identical
   reports, trial balance and P&L; backend 879 passed.
+
+
+## Step 5 — Fixed asset register with monthly depreciation (G1)  ✅ DONE (18 Dec 2026)
+Built in the accounting core, for every business; Layer plugs in only through its switch and menu entry.
+- You can add an asset (cost, date in use, rate, reducing balance or straight line, value left at the end, charged to a
+  cost centre or the business) and say how it was paid: cash or bank, a supplier on credit, owned before the books
+  (with what is already written off), or already in the books.
+- Each month, once it is over, one button posts the depreciation: months go in order, only the latest can be undone, and
+  closed books refuse it. Twelve months always add to the year's figure to the paisa; charging stops at the value left.
+- Selling or scrapping shows the gain or loss first, then posts it (part-month depreciation up to the sale day, cost and
+  depreciation come off, money or the buyer's account goes on). A sale can be undone while no later month is posted.
+- Shed depreciation reaches the flocks with no Layer code: give the Depreciation ledger a sharing rule on Share
+  overheads. The month's depreciation has to be posted before it can be shared, and can't be undone under a share.
+- New switch in Settings: "Fixed asset register" (Layer, off by default). Chicken Center gets the page in its menu.
+  Feeds has no accounting pages yet, so it has none.
+- Tests: core tests on the made-up dairy (figures worked by hand), Layer test (shed to flocks, net profit still adds
+  up), API role tests, a browser test. Boundary test unchanged.
