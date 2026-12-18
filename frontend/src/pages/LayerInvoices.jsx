@@ -7,8 +7,8 @@ import { todayISO } from '../utils/dates';
 import { fmtDate, fmtNum } from '../utils/format';
 
 const BIZ = 'layer';
-const KINDS = [['SALE', 'Sales invoices'], ['BILL', 'Supplier bills']];
-const STATUS = { unpaid: ['danger', 'Unpaid'], part: ['warn', 'Part paid'], paid: ['ok', 'Paid'], cancelled: [undefined, 'Cancelled'] };
+const KINDS = [['SALE', 'Sales invoices'], ['BILL', 'Supplier bills'], ['CRN', 'Credit notes'], ['DBN', 'Debit notes']];
+const STATUS = { unpaid: ['danger', 'Unpaid'], part: ['warn', 'Part paid'], paid: ['ok', 'Paid'], cancelled: [undefined, 'Cancelled'], note: [undefined, 'Note'] };
 // What a free-form invoice can be for: egg sales and purchases have their own forms.
 const SALE_HEADS = [['CULLSALES', 'Cull / spent hens'], ['MANURESALES', 'Manure'], ['EGGSALES', 'Eggs (other)']];
 const BILL_HEADS = [['MEDPUR', 'Medicine'], ['VACCINEPUR', 'Vaccine'], ['PREMIXPUR', 'Premix'], ['RAWPUR', 'Raw material'],
@@ -81,7 +81,7 @@ export default function LayerInvoices() {
           <h1>Invoices &amp; bills</h1>
           <p className="farm-meta">Every egg sale makes a numbered invoice, every purchase a bill. Other sales and bills (spent hens, manure, transport) are made here.</p>
         </div>
-        {!show && <button type="button" className="btn btn-primary" onClick={startForm}>{kind === 'SALE' ? '+ Other sale' : '+ Other bill'}</button>}
+        {!show && (kind === 'SALE' || kind === 'BILL') && <button type="button" className="btn btn-primary" onClick={startForm}>{kind === 'SALE' ? '+ Other sale' : '+ Other bill'}</button>}
       </div>
 
       <div className="filter-row">
@@ -153,19 +153,19 @@ export default function LayerInvoices() {
         </Panel>
       )}
 
-      <Panel title={kind === 'SALE' ? 'Sales invoices' : 'Supplier bills'}>
+      <Panel title={KINDS.find(([k]) => k === kind)[1]}>
         {!rows ? <p className="panel-body muted">Loading…</p> : rows.length === 0 ? <p className="panel-body muted">None yet.</p> : (
           <div className="table-wrapper">
             <table className="data-table cards-on-phone" aria-label="Invoices">
-              <thead><tr><th>Number</th><th>Date</th><th>{kind === 'SALE' ? 'Customer' : 'Supplier'}</th><th className="r">Total</th><th className="r">Due</th><th>Status</th></tr></thead>
+              <thead><tr><th>Number</th><th>Date</th><th>{kind === 'SALE' || kind === 'CRN' ? 'Customer' : 'Supplier'}</th><th className="r">Total</th><th className="r">{kind === 'CRN' || kind === 'DBN' ? 'Against' : 'Due'}</th><th>Status</th></tr></thead>
               <tbody>
                 {rows.map(r => (
                   <tr key={r.id}>
                     <td className="cell-main"><Link className="cell-title" to={`/layer/invoices/${r.id}`}>{r.number}</Link>{r.ref_no && <span className="muted small"> · {r.ref_no}</span>}</td>
                     <td data-label="Date">{fmtDate(r.date)}</td>
-                    <td data-label={kind === 'SALE' ? 'Customer' : 'Supplier'}>{r.party_name}</td>
+                    <td data-label={kind === 'SALE' || kind === 'CRN' ? 'Customer' : 'Supplier'}>{r.party_name}</td>
                     <td data-label="Total" className="r num">₹{fmtNum(r.total)}</td>
-                    <td data-label="Due" className="r num">{Number(r.due) ? `₹${fmtNum(r.due)}` : '—'}</td>
+                    <td data-label={r.against ? 'Against' : 'Due'} className="r num">{r.against_number || (Number(r.due) ? `₹${fmtNum(r.due)}` : '—')}</td>
                     <td className="cell-action"><Chip tone={STATUS[r.status][0]}>{STATUS[r.status][1]}</Chip></td>
                   </tr>
                 ))}

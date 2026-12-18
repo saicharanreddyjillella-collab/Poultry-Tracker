@@ -50,22 +50,40 @@ def _movements(party, side, upto=None):
     return bills, pays
 
 
-def _settle(party, bills, pays):
-    """{bill voucher id: paid} and the money left over (advance): payments set against a bill
-    count there first; the rest pays the oldest open bills."""
+NOTE_TYPES = ('CREDIT_NOTE', 'DEBIT_NOTE')
+
+
+def _settle_split(party, bills, pays):
+    """({bill voucher id: set off}, {bill voucher id: of which by credit/debit notes}, money left over).
+    Payments set against a bill count there first; the rest of each payment, oldest payment first, pays the
+    oldest open bills. A note reduces what a bill is worth; a payment is money in or out, so the two are kept apart."""
     paid = {v: ZERO for v in bills}
+    noted = {v: ZERO for v in bills}
     left = {v: p['amount'] for v, p in pays.items()}
     for a in BillAllocation.objects.filter(party=party, bill_id__in=bills, payment_id__in=pays).order_by('id'):
         room = min(a.amount, bills[a.bill_id]['amount'] - paid[a.bill_id], left[a.payment_id])
         if room > 0:
             paid[a.bill_id] += room
             left[a.payment_id] -= room
-    pool = sum(left.values(), ZERO)
-    for v in bills:                                         # dict keeps date order
-        take = min(pool, bills[v]['amount'] - paid[v])
-        if take > 0:
-            paid[v] += take
-            pool -= take
+            if pays[a.payment_id]['type'] in NOTE_TYPES:
+                noted[a.bill_id] += room
+    pool = ZERO
+    for v, p in pays.items():                               # dict keeps date order
+        rest = left[v]
+        for b in bills:
+            take = min(rest, bills[b]['amount'] - paid[b])
+            if take > 0:
+                paid[b] += take
+                rest -= take
+                if p['type'] in NOTE_TYPES:
+                    noted[b] += take
+        pool += rest
+    return paid, noted, pool
+
+
+def _settle(party, bills, pays):
+    """{bill voucher id: paid} and the money left over (advance)."""
+    paid, _, pool = _settle_split(party, bills, pays)
     return paid, pool
 
 
@@ -73,6 +91,14 @@ def paid_by_bill(party, side='receivable', upto=None):
     """({voucher id: bill}, {voucher id: paid}) for every bill up to `upto`, settled bills included."""
     bills, pays = _movements(party, side, upto)
     return bills, _settle(party, bills, pays)[0]
+
+
+def settle_split(party, side='receivable', upto=None):
+    """(bills, paid, credited) per bill voucher id up to `upto`: `paid` is everything set off against the bill,
+    `credited` the part of it that credit/debit notes account for (not money changing hands)."""
+    bills, pays = _movements(party, side, upto)
+    paid, noted, _ = _settle_split(party, bills, pays)
+    return bills, paid, noted
 
 
 def open_items(party, side='receivable', upto=None, today=None):

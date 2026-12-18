@@ -276,6 +276,9 @@ export const accountingAPI = {
   createCostCentre: (data) => API.post('/accounting/cost-centres/', data),
   updateCostCentre: (id, data) => API.patch(`/accounting/cost-centres/${id}/`, data),
   costCentreReport: (params) => API.get('/accounting/reports/cost-centres/', { params }),
+  vouchers: (params) => API.get('/accounting/vouchers/', { params }),
+  cashBankLedgers: (params) => API.get('/accounting/cash-bank-ledgers/', { params }),
+  moveMoney: (data) => API.post('/accounting/contra/', data),
   fixedAssets: (params) => API.get('/accounting/fixed-assets/', { params }),
   fixedAssetOptions: (params) => API.get('/accounting/fixed-assets/options/', { params }),
   createFixedAsset: (data) => API.post('/accounting/fixed-assets/', data),
@@ -297,6 +300,7 @@ export const invoicingAPI = {
   list: (params) => API.get('/invoicing/invoices/', { params }),
   get: (id) => API.get(`/invoicing/invoices/${id}/`),
   create: (data) => API.post('/invoicing/invoices/', data),
+  note: (data) => API.post('/invoicing/invoices/note/', data),
   send: (id) => API.post(`/invoicing/invoices/${id}/send/`),
   cancel: (id) => API.post(`/invoicing/invoices/${id}/cancel/`),
 };

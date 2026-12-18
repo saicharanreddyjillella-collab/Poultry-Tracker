@@ -12,7 +12,7 @@ from inventory.models import Item, Unit
 
 from .models import Invoice
 from .serializers import InvoiceSerializer
-from .services import cancel_invoice, create_invoice, invoice_text, paid_status
+from .services import cancel_invoice, create_invoice, create_note, invoice_text, paid_status
 
 
 def _err(e):
@@ -65,6 +65,35 @@ class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
                                  allow_over_limit=bool(d.get('allow_over_limit')) and is_owner(request.user))
         except (Party.DoesNotExist, Item.DoesNotExist, Unit.DoesNotExist, CostCentre.DoesNotExist):
             return Response({'error': 'Unknown party, item, unit or cost centre.'}, status=400)
+        except ValidationError as e:
+            return _err(e)
+        return Response(InvoiceSerializer(inv).data, status=201)
+
+    @action(detail=False, methods=['post'])
+    def note(self, request):
+        """A credit note (kind CRN, against a sales invoice) or a debit note (DBN, against a supplier bill):
+        {kind, against: invoice id, date, note?, lines: [{against_line, qty, rate?, discount?, stock?}]}.
+        Without `against`, {business, party} and lines that name their own ledger (`account`)."""
+        d = request.data
+        try:
+            against = Invoice.objects.get(id=d['against']) if d.get('against') else None
+            party = Party.objects.get(id=d['party']) if d.get('party') else None
+            if party and d.get('business') and party.business != d.get('business'):
+                raise ValidationError("That party belongs to another business.")
+            lines = []
+            for ln in d.get('lines') or []:
+                ln = dict(ln)
+                for key, model in (('item', Item), ('unit', Unit)):
+                    if ln.get(key):
+                        ln[key] = model.objects.get(id=ln[key])
+                if ln.get('cost_centre'):
+                    ln['cost_centre'] = CostCentre.objects.get(id=ln['cost_centre'])
+                lines.append(ln)
+            inv = create_note(kind=d.get('kind'), against=against, business=d.get('business'), party=party,
+                              date=d.get('date'), lines=lines, user=request.user, note=d.get('note', ''),
+                              ref_no=d.get('ref_no', ''))
+        except (Invoice.DoesNotExist, Party.DoesNotExist, Item.DoesNotExist, Unit.DoesNotExist, CostCentre.DoesNotExist, KeyError):
+            return Response({'error': 'Unknown invoice, party, item, unit or cost centre.'}, status=400)
         except ValidationError as e:
             return _err(e)
         return Response(InvoiceSerializer(inv).data, status=201)

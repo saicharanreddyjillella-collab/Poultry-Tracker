@@ -14,8 +14,8 @@ from django.core.exceptions import ValidationError
 from accounting.services.businesses import require as require_business
 from ..models import Unit, Item, StockMovement
 
-IN_TYPES = {'PURCHASE_IN', 'PRODUCE_IN'}
-OUT_TYPES = {'SALE_OUT', 'CONSUME_OUT', 'SHRINKAGE_OUT'}
+IN_TYPES = {'PURCHASE_IN', 'PRODUCE_IN', 'SALE_RETURN'}
+OUT_TYPES = {'SALE_OUT', 'CONSUME_OUT', 'SHRINKAGE_OUT', 'PURCH_RETURN'}
 
 
 def D(v):

@@ -26,7 +26,7 @@ class InvoiceCounter(models.Model):
 
 
 class Invoice(models.Model):
-    KIND = [('SALE', 'Sales invoice'), ('BILL', 'Supplier bill')]
+    KIND = [('SALE', 'Sales invoice'), ('BILL', 'Supplier bill'), ('CRN', 'Credit note'), ('DBN', 'Debit note')]
 
     kind = models.CharField(max_length=4, choices=KIND)
     number = models.CharField(max_length=30, unique=True, help_text="e.g. SRL/26-27/0001")
@@ -40,6 +40,8 @@ class Invoice(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     note = models.CharField(max_length=300, blank=True)
     voucher = models.OneToOneField(Voucher, on_delete=models.PROTECT, related_name='invoice')
+    against = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='notes',
+                                help_text="A credit or debit note: the invoice or bill it reduces")
     source_module = models.CharField(max_length=40, blank=True)
     source_ref = models.CharField(max_length=40, blank=True)
     whatsapp_status = models.CharField(max_length=20, blank=True)
@@ -69,6 +71,8 @@ class InvoiceLine(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='+')
     cost_centre = models.ForeignKey(CostCentre, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    against_line = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='returns',
+                                     help_text="On a note: the line of the invoice it takes back")
 
     class Meta:
         ordering = ['id']

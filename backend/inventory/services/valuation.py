@@ -28,6 +28,15 @@ def average_cost(item, business=None, upto=None):
         qs = qs.filter(date__lte=upto)
     agg = qs.aggregate(q=Sum('qty_in_base'), v=Sum('value'))
     q, v = agg['q'] or ZERO, agg['v'] or ZERO
+    # Stock sent back to a supplier takes its cost out of what was bought (a debit note), so the average
+    # of what is left is the same as before. Sale returns don't touch it: they come back at the average.
+    back = _live(StockMovement.objects.filter(item=item, type='PURCH_RETURN'))
+    if business:
+        back = back.filter(business=business)
+    if upto:
+        back = back.filter(date__lte=upto)
+    gone = back.aggregate(q=Sum('qty_out_base'), v=Sum('value'))
+    q, v = q - (gone['q'] or ZERO), v - (gone['v'] or ZERO)
     return (v / q).quantize(Decimal('0.0001')) if q > 0 else ZERO
 
 

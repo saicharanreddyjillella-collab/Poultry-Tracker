@@ -13,7 +13,8 @@ from accounting.models import Account, Party
 from accounting.services.ledger import cost_centre_report
 from core.models import AppRole, AppSetting, UserProfile
 from inventory.models import Item, Unit
-from invoicing.services import create_invoice
+from invoicing.models import Invoice
+from invoicing.services import create_credit_note, create_invoice
 from layer_farm.models import (DailyEntry, DailyEntryGrade, EggGrade, FlockShed, LayerFarm, LayerFlock, Shed,
                                ShedTransfer)
 from layer_farm.services.core import flock_centre
@@ -279,3 +280,15 @@ def test_who_may_read_it(story):
         assert manager.get(url).status_code == 200
         assert outsider.get(url).status_code == 403
         assert APIClient().get(url).status_code == 401
+
+
+def test_a_credit_note_lowers_income_and_what_is_due_but_not_money_received(owner, story):
+    before = get(owner, story['a'])
+    inv = Invoice.objects.get(party=story['t2'], total=3600)                  # Trader Two's 20 trays at 180
+    create_credit_note(against=inv, date=TODAY, lines=[{'against_line': inv.lines.get().id, 'qty': 5}])   # 5 trays back
+    after = get(owner, story['a'])
+    b, a = before['to_date']['income'], after['to_date']['income']
+    assert (a['billed'], a['received']) == (b['billed'] - 900, b['received'])
+    assert a['eggs'] == b['eggs'] - 900 and a['earned'] == b['earned'] - 900
+    assert after['due_total'] == before['due_total'] - 900
+    assert after['to_date']['standing']['profit'] == before['to_date']['standing']['profit'] - 900

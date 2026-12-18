@@ -21,6 +21,9 @@ class Voucher(models.Model):
         ('SHRINKAGE', 'Shrinkage/Mortality'),
         ('JOURNAL', 'Journal'),
         ('OPENING', 'Opening Balance'),
+        ('CONTRA', 'Contra'),             # money moved between cash and bank ledgers
+        ('CREDIT_NOTE', 'Credit note'),   # a sale reduced (return, allowance)
+        ('DEBIT_NOTE', 'Debit note'),     # a purchase reduced (return, claim)
     ]
 
     date = models.DateField()
