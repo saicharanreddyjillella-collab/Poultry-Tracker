@@ -83,6 +83,8 @@ code). Ask for an Opus review (`/model opus`) of anything touching the books bef
 
 ## Code conventions
 
+- Accounting core is generic: nothing in accounting/ may know about flocks, eggs or a specific
+  business; apps plug in through registries.
 - Business logic in services (`layer_farm/services/core.py`, core services), not views.
 - Every new money flow goes through `create_invoice` / `post_voucher` with lines tagged to the
   right cost centre; corrections reverse, never edit.

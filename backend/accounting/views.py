@@ -5,9 +5,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from datetime import date
 
-from .models import Account, AccountGroup, Business, CostCentre, Party, Voucher
+from .models import Account, AccountGroup, Business, CostCentre, Party, ReportLine, ReportLineAssignment, Voucher
 from .params import business_param, checked_business
-from .serializers import AccountGroupSerializer, AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer, VoucherSerializer
+from .serializers import (AccountGroupSerializer, AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer,
+                          ReportLineAssignmentSerializer, ReportLineSerializer, VoucherSerializer)
 from .services import party_ledger, account_ledger, trial_balance, profit_and_loss, pnl_detailed, cash_book, balance_sheet
 
 
@@ -218,6 +219,37 @@ class CostCentreViewSet(viewsets.ModelViewSet):
         if instance.entries.exists() or instance.source_module:
             raise DRFValidationError({'detail': f'{instance.name} has money tagged to it — mark it not in use instead.'})
         instance.delete()
+
+
+class _OwnerSetUp(viewsets.ModelViewSet):
+    """Set-up of cost-centre statements: the owner's alone, ?business= to narrow it."""
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        _owner_only(request, 'report lines')
+
+    def get_queryset(self):
+        return _filter_business(super().get_queryset(), self.request)
+
+
+class ReportLineViewSet(_OwnerSetUp):
+    """The lines of a business's cost-centre statement: rename, reorder or add them."""
+    queryset = ReportLine.objects.all()
+    serializer_class = ReportLineSerializer
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        if instance.role:
+            raise DRFValidationError({'detail': f'The statement needs {instance.name}. You can rename it.'})
+        instance.delete()
+
+
+class ReportLineAssignmentViewSet(_OwnerSetUp):
+    """Which ledger, or group of ledgers, goes on which line."""
+    queryset = ReportLineAssignment.objects.select_related('line').all()
+    serializer_class = ReportLineAssignmentSerializer
 
 
 class VoucherViewSet(viewsets.ReadOnlyModelViewSet):

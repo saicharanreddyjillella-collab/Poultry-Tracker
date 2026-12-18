@@ -13,11 +13,11 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounting.models import Account, BookLock, Party
+from accounting.models import Account, AllocationRule, AllocationRun, BookLock, Party
 from accounting.services import profit_and_loss
 from accounting.services.ledger import cost_centre_report
 from core.models import AppRole, AppSetting, UserProfile
-from layer_farm.models import DailyEntry, LayerFarm, LayerFlock, OverheadRule, OverheadRun
+from layer_farm.models import DailyEntry, LayerFarm, LayerFlock
 from layer_farm.services import create_bird_sale, create_expense, reverse_transaction
 from layer_farm.services import overheads
 
@@ -48,7 +48,7 @@ def flocks(db):
     trader = Party.objects.create(name='Hen Trader', business='layer', control_account=Account.objects.get(code='DEBTORS'))
     create_bird_sale(flock=b, party=trader, date=june(21), birds=500, rate_basis='PER_BIRD', rate='100')
     switch_on()
-    OverheadRule.objects.create(account_code='ELECTRICITY', method='BIRD_DAYS')
+    AllocationRule.objects.create(business='layer', account_code='ELECTRICITY', base='BIRD_DAYS')
     return a, b
 
 
@@ -67,7 +67,7 @@ def rows():
     ('FEED_KG', '6000.00', '4000.00'),        # 600 : 400
 ])
 def test_a_month_is_shared_by_its_rule(flocks, method, a_share, b_share):
-    OverheadRule.objects.update(method=method)
+    AllocationRule.objects.update(base=method)
     bill()
     assert rows() == ({'A': 0, 'B': 0}, 10000)               # waiting, on neither flock
     made, skipped = overheads.run('2026-06')
@@ -117,7 +117,7 @@ def test_an_undone_bill_is_not_shared(flocks):
 
 
 def test_nothing_on_the_base_is_left_waiting_with_the_reason(flocks):
-    OverheadRule.objects.update(method='EGGS')
+    AllocationRule.objects.update(base='EGGS')
     DailyEntry.objects.update(eggs=0)
     bill()
     made, skipped = overheads.run('2026-06')
@@ -161,13 +161,13 @@ def test_a_month_that_is_not_over_is_refused(flocks):
 
 
 def test_closed_books_are_respected_and_nothing_is_half_done(flocks):
-    OverheadRule.objects.create(account_code='RENT', method='EGGS')
+    AllocationRule.objects.create(business='layer', account_code='RENT', base='EGGS')
     bill()
     bill(amount=4000, head='RENT')
     BookLock.objects.update_or_create(business='layer', defaults={'closed_through': june(30)})
     with pytest.raises(ValidationError, match='closed through'):
         overheads.run('2026-06')
-    assert not OverheadRun.objects.exists() and rows()[1] == 14000
+    assert not AllocationRun.objects.exists() and rows()[1] == 14000
 
 
 def test_a_bill_undone_after_sharing_is_pointed_out(flocks):
@@ -176,7 +176,7 @@ def test_a_bill_undone_after_sharing_is_pointed_out(flocks):
     reverse_transaction(e.voucher)
     head = overheads.preview('2026-06')['heads'][0]
     assert head['waiting'] == -10000 and not head['can_share'] and "Undo June's share of Electricity" in head['reason']
-    reverse_transaction(OverheadRun.objects.get().voucher)
+    reverse_transaction(AllocationRun.objects.get().voucher)
     assert rows() == ({'A': 0, 'B': 0}, 0)
 
 
@@ -207,7 +207,7 @@ def test_owner_previews_shares_and_undoes(owner, flocks):
     head = p.json()['heads'][0]
     assert (head['name'], head['waiting'], head['can_share']) == ('Electricity', 10000, True)
     assert [(r['name'], r['base'], r['amount']) for r in head['rows']] == [('A', 27400, 8456.79), ('B', 5000, 1543.21)]
-    assert not OverheadRun.objects.exists()                  # a preview posts nothing
+    assert not AllocationRun.objects.exists()                  # a preview posts nothing
     r = owner.post('/api/layer/overhead/run/', {'month': '2026-06'}, format='json')
     assert r.status_code == 201
     run_id = r.json()['runs'][0]['id']
@@ -232,7 +232,7 @@ def test_owner_sets_rules_for_running_costs_only(owner, flocks):
 
 def test_a_rule_with_bills_waiting_cannot_be_removed(owner, flocks):
     bill()
-    url = f'/api/layer/overhead-rules/{OverheadRule.objects.get().id}/'
+    url = f'/api/layer/overhead-rules/{AllocationRule.objects.get().id}/'
     r = owner.delete(url)
     assert r.status_code == 400 and 'waiting to be shared' in str(r.json())
     overheads.run('2026-06')
@@ -271,24 +271,55 @@ def test_the_flock_report_shows_the_share_and_what_is_waiting(owner, flocks):
 
 def test_shared_labour_stays_on_the_labour_line(owner, flocks):
     a, _ = flocks
-    OverheadRule.objects.create(account_code='LABOUR', method='EGGS')
+    AllocationRule.objects.create(business='layer', account_code='LABOUR', base='EGGS')
     bill(amount=4000, head='LABOUR')
     overheads.run('2026-06')
     c = owner.get(f'/api/layer/flocks/{a.id}/report/').json()['to_date']['costs']
     assert (c['labour']['total'], c['shed_share']['total']) == (3000, 0)
 
 
-# ─── the migration ───
+# ─── the migration that moved rules and runs into the accounting core ───
 
 @pytest.mark.django_db(transaction=True)
-def test_the_new_tables_come_and_go_cleanly():
+def test_rules_and_runs_move_to_the_core_with_their_journals():
     def migrate(targets):
         ex = MigrationExecutor(connection)
         ex.loader.build_graph()
         ex.migrate(targets)
+        ex.loader.build_graph()
+        return ex.loader.project_state(list(ex.loader.applied_migrations)).apps
     try:
-        migrate([('layer_farm', '0010_bird_sales_flock_closed_on')])
+        old = migrate([('layer_farm', '0011_overhead_sharing')])
+        get = lambda name: old.get_model('accounting', name)
+        acc = lambda code, name, kind='EXPENSE': get('Account').objects.create(code=code, name=name, type=kind)
+        acc('LABOUR', 'Labour'), acc('EGGSALES', 'Egg Sales', 'INCOME'), acc('FEEDUSED', 'Feed used')
+        acc('SUPSAL', 'Supervisor salary'), acc('RENT', 'Rent')
+        centre = get('CostCentre').objects.create(name='A', kind='FLOCK', business='layer',
+                                                  source_module='layer.flock', source_ref='7')
+        v = get('Voucher').objects.create(date=june(30), type='JOURNAL', business='layer', source_module='layer.overhead')
+        rule = old.get_model('layer_farm', 'OverheadRule').objects.create(account_code='RENT', method='EGGS')
+        run = old.get_model('layer_farm', 'OverheadRun').objects.create(
+            month=june(1), account_code='RENT', method='EGGS', amount=D('900'), voucher=v,
+            detail=[{'flock': 7, 'name': 'A', 'base': '6000', 'amount': '900.00'}])
+
+        new = migrate([('layer_farm', '0013_drop_overhead_tables')])
+        get = lambda name: new.get_model('accounting', name)
         assert 'layer_farm_overheadrule' not in connection.introspection.table_names()
+        r = get('AllocationRule').objects.get()
+        assert (r.id, r.business, r.account_code, r.base, r.created_at) == (rule.id, 'layer', 'RENT', 'EGGS', rule.created_at)
+        moved = get('AllocationRun').objects.get()
+        assert (moved.id, moved.voucher_id, moved.amount, moved.created_at) == (run.id, v.id, 900, run.created_at)
+        assert moved.detail == [{'centre': centre.id, 'ref': '7', 'name': 'A', 'base': '6000', 'amount': '900.00'}]
+        # the report lines, with every ledger where the old code would have put it
+        lines = {a.account.code: a.line.key for a in get('ReportLineAssignment').objects.all()}
+        assert lines == {'LABOUR': 'labour', 'EGGSALES': 'eggs', 'FEEDUSED': 'feed', 'SUPSAL': 'labour'}
+        assert get('ReportLine').objects.filter(business='layer').count() == 10
+        # new rows count on from the copied ids
+        assert get('AllocationRule').objects.create(business='layer', account_code='FUEL', base='EGGS').id > rule.id
+
+        back = migrate([('layer_farm', '0011_overhead_sharing')])
+        returned = back.get_model('layer_farm', 'OverheadRun').objects.get()
+        assert returned.detail == [{'flock': 7, 'name': 'A', 'base': '6000', 'amount': '900.00'}]
+        assert back.get_model('accounting', 'ReportLine').objects.count() == 0
     finally:
         call_command('migrate', verbosity=0)
-    assert {'layer_farm_overheadrule', 'layer_farm_overheadrun'} <= set(connection.introspection.table_names())

@@ -9,6 +9,8 @@ router.register('accounts', views.AccountViewSet)
 router.register('parties', views.PartyViewSet)
 router.register('vouchers', views.VoucherViewSet)
 router.register('cost-centres', views.CostCentreViewSet)
+router.register('report-lines', views.ReportLineViewSet)
+router.register('report-line-assignments', views.ReportLineAssignmentViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),

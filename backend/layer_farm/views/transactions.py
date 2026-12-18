@@ -269,12 +269,13 @@ def expenses(request):
 
 # ─── REVERSE ───
 
-from ..models import OverheadRun  # noqa: E402  (a month-end share is undone like any entry)
+from ..models import BUSINESS  # noqa: E402
+from accounting.models import AllocationRun  # noqa: E402  (a month-end share is undone like any entry)
 
 _MODEL_MAP = {
     'purchase': Purchase, 'feed-batch': FeedBatch, 'feed-to-flock': FeedToFlock,
     'application': Application, 'egg-sale': EggSale, 'bird-sale': BirdSale, 'collection': Collection,
-    'payment': Payment, 'expense': Expense, 'overhead-run': OverheadRun,
+    'payment': Payment, 'expense': Expense, 'overhead-run': AllocationRun,
 }
 
 
@@ -286,7 +287,10 @@ def reverse_entry(request, kind, pk):
     if not model:
         return Response({'error': f'Unknown type: {kind}'}, status=400)
     try:
-        obj = model.objects.select_related('voucher').get(pk=pk)
+        records = model.objects.select_related('voucher')
+        if model is AllocationRun:                 # the core keeps every business's runs; only Layer's are undone here
+            records = records.filter(business=BUSINESS)
+        obj = records.get(pk=pk)
     except model.DoesNotExist:
         return Response({'error': 'Not found'}, status=404)
     if not obj.voucher:

@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
-from .models import AccountGroup, Business, CostCentre, Account, Party, Voucher, Entry
+from .models import AccountGroup, Business, CostCentre, Account, Party, ReportLine, ReportLineAssignment, Voucher, Entry
 from .services import businesses, groups as chart
 
 # Changing these changes how the books are read, so the screen must ask first ({confirm: true}).
@@ -243,3 +243,49 @@ class CostCentreSerializer(serializers.ModelSerializer):
         model = CostCentre
         fields = ['id', 'name', 'kind', 'business', 'parent', 'source_module', 'source_ref', 'active']
         read_only_fields = ['source_module', 'source_ref']
+
+
+class ReportLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReportLine
+        fields = ['id', 'business', 'key', 'name', 'side', 'sort', 'role']
+        read_only_fields = ['role']                  # the lines a statement needs are made with the business
+
+    def validate(self, attrs):
+        for field in ('business', 'key', 'side'):
+            if self.instance and field in attrs and attrs[field] != getattr(self.instance, field):
+                raise serializers.ValidationError({field: "This can't be changed. Rename the line, or add another."})
+        key = attrs.get('key')
+        if key == 'total':
+            raise serializers.ValidationError({'key': "'total' is used for the statement's total row."})
+        return attrs
+
+
+class ReportLineAssignmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReportLineAssignment
+        fields = ['id', 'business', 'line', 'account', 'group']
+        read_only_fields = ['business']              # the line's business
+        validators = []                              # checked below, in plain words
+
+    def validate(self, attrs):
+        def now(field):
+            return attrs[field] if field in attrs else getattr(self.instance, field, None)
+        line, account, group = now('line'), now('account'), now('group')
+        if (account is None) == (group is None):
+            raise serializers.ValidationError('Pick a ledger or a group.')
+        target = account or group
+        if target.business not in ('', 'common', line.business):
+            raise serializers.ValidationError(f'{target.name} belongs to another business.')
+        side = 'INCOME' if (account.type if account else group.nature) == 'INCOME' else 'COST'
+        if (account.type if account else group.nature) not in ('INCOME', 'EXPENSE') or side != line.side:
+            raise serializers.ValidationError(f'{target.name} does not go on a {line.get_side_display().lower()} line.')
+        taken = ReportLineAssignment.objects.filter(business=line.business,
+                                                    **({'account': account} if account else {'group': group}))
+        if self.instance:
+            taken = taken.exclude(pk=self.instance.pk)
+        first = taken.select_related('line').first()
+        if first:
+            raise serializers.ValidationError(f'{target.name} is already on {first.line.name}. Move it from there.')
+        attrs['business'] = line.business
+        return attrs

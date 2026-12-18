@@ -73,12 +73,25 @@ Every request is authenticated with a JWT; `core/authentication.py` then calls
 
 Role tests must use real JWT clients; `force_authenticate` skips the gate.
 
+## How apps plug into the accounting core
+
+The core knows nothing about an app's business. An app hands it what only the app knows, from its `AppConfig.ready()`:
+
+| The core needs | Registry | Filled by |
+|---|---|---|
+| Closing stock value | `ledger.STOCK_VALUER` | inventory |
+| Production figures for a cost-centre statement | `statement.register(business, Provider())` | layer_farm (`flock_report.LayerProvider`) |
+| A month-end sharing switch, and what to share by | `allocation.register(...)`, `allocation.register_base(...)` | layer_farm (`services/overheads.register`) |
+| Undoing an app's records when an invoice is cancelled | `invoicing.services.CANCEL_HOOKS` | layer_farm |
+
+`accounting/tests/test_boundary.py` fails if the core starts mentioning an app's business or importing an app.
+
 ## API map
 
 | Prefix | App | Main endpoints |
 |---|---|---|
 | `/api/` | core (Feeds + platform) | `auth/…`, `farms/`, `flocks/`, `daily-entries/`, `feed-orders/`, `bills/`, `reports/…`, `settings/rules/`, `change-requests/`, `audit-log/`, `trash/`, `health/` |
-| `/api/accounting/` | accounting | `businesses/` (settings per business; owner edits), `groups/` (the group tree), `accounts/` (each in a group), `parties/` (+ `open-items/`, `statement/`), `cost-centres/`, `vouchers/`, `reports/{party,account,trial-balance,pnl,balance-sheet,cash-book,outstanding,ageing,cost-centres}/`, `book-lock/` |
+| `/api/accounting/` | accounting | `businesses/` (settings per business; owner edits), `groups/` (the group tree), `accounts/` (each in a group), `parties/` (+ `open-items/`, `statement/`), `cost-centres/`, `report-lines/` + `report-line-assignments/` (owner), `vouchers/`, `reports/{party,account,trial-balance,pnl,balance-sheet,cash-book,outstanding,ageing,cost-centres}/`, `book-lock/` |
 | `/api/invoicing/` | invoicing | `invoices/` (+ `send/`, `cancel/`) |
 | `/api/inventory/` | inventory | `units/`, `items/`, `movements/`, `stock-on-hand/`, `stock-value/`, `counts/` |
 | `/api/layer/` | layer_farm | `farms/`, `sheds/`, `shed-transfers/`, `report/farm/` (+ `entries/`), `flocks/` (+ `summary/`, `production/`, `report/` (+ `entries/`), `costs/`, `close/`, `reopen/`), `daily-entries/`, `egg-grades/`, `overhead-rules/`, `overhead/…`, `dashboard/`, `egg-sales/`, `bird-sales/`, `purchases/`, `feed-batches/`, `feed-to-flock/`, `applications/`, `collections/`, `payments/`, `expenses/`, `opening/…`, `reverse/<kind>/<id>/` |
