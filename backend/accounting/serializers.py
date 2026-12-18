@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 from .models import AccountGroup, Business, CostCentre, Account, Party, ReportLine, ReportLineAssignment, Voucher, Entry
+from . import gst
 from .services import businesses, groups as chart
 
 # Changing these changes how the books are read, so the screen must ask first ({confirm: true}).
@@ -20,7 +21,7 @@ class BusinessSerializer(serializers.ModelSerializer):
     class Meta:
         model = Business
         fields = ['code', 'name', 'legal_name', 'address', 'state', 'state_code', 'phone', 'pan',
-                  'gst_registered', 'gstin', 'invoice_prefix', 'bill_prefix', 'stock_method',
+                  'gst_registered', 'gst_registered_from', 'gstin', 'invoice_prefix', 'bill_prefix', 'stock_method',
                   'fy_start_month', 'whatsapp_name', 'active', 'financial_year', 'confirm']
         read_only_fields = ['code', 'active']
 
@@ -53,6 +54,22 @@ class BusinessSerializer(serializers.ModelSerializer):
         bill = data.get('bill_prefix', self.instance.bill_prefix)
         if inv.lower() == bill.lower():
             raise serializers.ValidationError({'bill_prefix': 'Invoices and bills need different prefixes.'})
+        problems = {}
+        gstin = data.get('gstin', self.instance.gstin)
+        if 'gstin' in data or data.get('gst_registered'):
+            try:
+                data['gstin'] = gstin = gst.validate_gstin(gstin)
+            except DjangoValidationError as e:
+                problems['gstin'] = e.messages[0]
+        if data.get('gst_registered') and not self.instance.gst_registered:
+            state = data.get('state_code', self.instance.state_code)
+            if not gstin:
+                problems.setdefault('gstin', 'Enter the business GSTIN before switching GST on.')
+            if not state:
+                problems['state_code'] = 'Choose the business state before switching GST on.'
+            data.setdefault('gst_registered_from', timezone.localdate())
+        if problems:
+            raise serializers.ValidationError(problems)
         warnings = [text for field, text in WARNINGS.items()
                     if field in data and data[field] != getattr(self.instance, field)]
         if warnings and not confirmed:
@@ -193,10 +210,22 @@ class PartySerializer(serializers.ModelSerializer):
     class Meta:
         model = Party
         fields = ['id', 'name', 'phone', 'email', 'address', 'state',
-                  'gst_number', 'pan', 'party_type',
+                  'state_code', 'gst_number', 'pan', 'party_type',
                   'control_account', 'control_account_code',
                   'business', 'active', 'balance', 'credit_limit', 'credit_days',
                   'opening_balance', 'opening_as_of']
+
+    def validate(self, data):
+        gstin = ''
+        if 'gst_number' in data:                      # old free-text numbers stay editable until someone changes them
+            try:
+                gstin = gst.validate_gstin(data['gst_number'])
+            except DjangoValidationError as e:
+                raise serializers.ValidationError({'gst_number': e.messages[0]})
+        if gstin:
+            data['gst_number'] = gstin
+            data['state_code'] = gst.state_code_of(gstin)     # the GSTIN's first two digits are the state
+        return data
 
     def validate_credit_limit(self, v):
         if v is not None and v < 0:

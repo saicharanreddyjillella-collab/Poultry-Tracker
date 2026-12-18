@@ -1,7 +1,7 @@
 // Businesses as settings (B1): the owner edits the Layer business; invoices carry its letterhead and
 // new numbers use its prefix; changing how the books are read asks first.
 import { test, expect } from '@playwright/test';
-import { reseed, loginAs, apiLogin, API } from './helpers';
+import { reseed, loginAs, apiLogin, api, API } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(() => reseed());
@@ -39,7 +39,9 @@ test('a new invoice uses the prefix, letterhead and WhatsApp name', async ({ pag
   await expect(page.getByRole('status', { name: 'Message' })).toContainText('SR Eggs');
 });
 
-test('changing how the books are read asks first', async ({ page }) => {
+test('changing how the books are read asks first', async ({ page, request }) => {
+  // switching GST on needs the business's GSTIN and state (checked), so they go in first
+  expect((await api(request, 'admin', 'PATCH', '/accounting/businesses/layer/', { gstin: '36AAPFU0939F1ZW', state_code: '36' })).status).toBe(200);
   await loginAs(page, 'admin', '/layer/settings');
   const panel = page.getByRole('region', { name: 'Business details' });
   await panel.getByLabel('Registered for GST').check();

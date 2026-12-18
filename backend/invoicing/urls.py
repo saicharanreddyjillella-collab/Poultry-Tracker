@@ -6,4 +6,7 @@ from . import views
 router = DefaultRouter()
 router.register('invoices', views.InvoiceViewSet)
 
-urlpatterns = [path('', include(router.urls))]
+urlpatterns = [
+    path('reports/gst-purchases/', views.gst_purchases_view),
+    path('', include(router.urls)),
+]

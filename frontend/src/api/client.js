@@ -303,6 +303,7 @@ export const invoicingAPI = {
   note: (data) => API.post('/invoicing/invoices/note/', data),
   send: (id) => API.post(`/invoicing/invoices/${id}/send/`),
   cancel: (id) => API.post(`/invoicing/invoices/${id}/cancel/`),
+  gstPurchases: (params) => API.get('/invoicing/reports/gst-purchases/', { params }),
 };
 
 // ─── Inventory ───

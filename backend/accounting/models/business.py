@@ -20,6 +20,8 @@ class Business(models.Model):
     pan = models.CharField(max_length=10, blank=True)
     gst_registered = models.BooleanField(default=False)
     gstin = models.CharField(max_length=15, blank=True)
+    gst_registered_from = models.DateField(null=True, blank=True,
+                                           help_text="Documents dated from this day are taxed as a registered business's")
     invoice_prefix = models.CharField(max_length=16, validators=[prefix_chars])
     bill_prefix = models.CharField(max_length=18, validators=[prefix_chars])
     stock_method = models.CharField(max_length=9, choices=STOCK_METHOD, default='PERPETUAL')

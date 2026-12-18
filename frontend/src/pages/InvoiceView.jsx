@@ -47,6 +47,8 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
   if (!inv) return <div className="page">{error ? <p className="error-msg" role="alert">{error}</p> : <p className="muted">Loading…</p>}</div>;
   const from = inv.business_info;
   const sale = inv.kind === 'SALE' || inv.kind === 'CRN';
+  const taxed = Number(inv.tax_total) > 0;
+  const sumTax = (h) => inv.lines.reduce((t, l) => t + Number(l[h] || 0), 0);
   const canNote = (inv.kind === 'SALE' || inv.kind === 'BILL') && !inv.cancelled;
   const waLink = (s) => `https://wa.me/91${(s.phone || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(s.text)}`;
 
@@ -109,7 +111,7 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
             {from.legal_name && <p>{from.legal_name}</p>}
             {from.address && <p className="pre-line">{from.address}{from.state ? `, ${from.state}` : ''}</p>}
             {(from.phone || from.gstin) && <p>{[from.phone && `Phone ${from.phone}`, from.gstin && `GSTIN ${from.gstin}`].filter(Boolean).join(' · ')}</p>}
-            <p>{{ SALE: from.gst_registered ? 'Tax invoice' : 'Invoice', BILL: 'Supplier bill (purchase)', CRN: 'Credit note', DBN: 'Debit note' }[inv.kind]}</p>
+            <p>{{ SALE: inv.supply === 'TAX_INVOICE' ? 'Tax invoice' : 'Bill of Supply', BILL: 'Supplier bill (purchase)', CRN: 'Credit note', DBN: 'Debit note' }[inv.kind]}</p>
           </div>
           <div className="bill-top-right">
             <strong>{inv.number}</strong>
@@ -122,12 +124,13 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
           {inv.party_phone && <span>{inv.party_phone}</span>}
           {inv.party_address && <span>{inv.party_address}</span>}
           {inv.party_gst && <span>GSTIN {inv.party_gst}</span>}
+          {taxed && inv.place_of_supply && <span>Place of supply: state {inv.place_of_supply}</span>}
           {inv.ref_no && <span>Their bill no. {inv.ref_no}</span>}
           {inv.against_number && <span><strong>Against</strong> {inv.against_number}</span>}
           {inv.due_date && <span><strong>Due by</strong> {fmtDate(inv.due_date)}</span>}
         </div>
         <table className="data-table inv-print" aria-label="Lines">
-          <thead><tr><th>#</th><th>Description</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Discount</th><th className="r">Amount</th></tr></thead>
+          <thead><tr><th>#</th><th>Description</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Discount</th><th className="r">Amount</th>{taxed && <><th>HSN</th><th className="r">GST</th></>}</tr></thead>
           <tbody>
             {inv.lines.map((l, i) => (
               <tr key={l.id}>
@@ -136,6 +139,7 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
                 <td className="r num">{money(l.rate)}</td>
                 <td className="r num">{Number(l.discount) ? money(l.discount) : '—'}</td>
                 <td className="r num">{money(l.amount)}</td>
+                {taxed && <><td>{l.hsn || '—'}</td><td className="r num">{l.exempt ? 'Exempt' : `${Number(l.gst_rate)}%`}</td></>}
               </tr>
             ))}
           </tbody>
@@ -145,6 +149,13 @@ export default function InvoiceView({ back = '/layer/invoices' }) {
             <div className="bill-final-line"><span>Subtotal</span><span>{money(inv.subtotal)}</span></div>
             <div className="bill-final-line bill-final-deduct"><span>Discount</span><span>− {money(inv.discount)}</span></div>
           </>}
+          {Number(inv.tax_total) > 0 && <>
+            <div className="bill-final-line"><span>Taxable value</span><span>{money(inv.subtotal - inv.discount)}</span></div>
+            {inv.intra_state
+              ? <><div className="bill-final-line"><span>CGST</span><span>{money(sumTax('cgst'))}</span></div><div className="bill-final-line"><span>SGST</span><span>{money(sumTax('sgst'))}</span></div></>
+              : <div className="bill-final-line"><span>IGST</span><span>{money(sumTax('igst'))}</span></div>}
+          </>}
+          {Number(inv.round_off) !== 0 && <div className="bill-final-line"><span>Round off</span><span>{money(inv.round_off)}</span></div>}
           <div className="bill-final-line bill-final-net"><span>Total</span><span>{money(inv.total)}</span></div>
           {Number(inv.credited) > 0 && <div className="bill-final-line bill-final-deduct"><span>Credit / debit notes</span><span>− {money(inv.credited)}</span></div>}
           {!inv.cancelled && (inv.kind === 'SALE' || inv.kind === 'BILL') && Number(inv.due) !== Number(inv.total) && <div className="bill-final-line"><span>Still due</span><span>{money(inv.due)}</span></div>}

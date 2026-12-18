@@ -44,7 +44,7 @@ class ItemSerializer(BusinessFixedOnUpdate, serializers.ModelSerializer):
                   'stock_group', 'stock_group_name', 'stock_group_path',
                   'rate_basis', 'business',
                   'sales_account', 'purchase_account', 'stock_account',
-                  'reorder_level', 'active', 'stock_on_hand']
+                  'reorder_level', 'active', 'stock_on_hand', 'hsn', 'gst_rate', 'gst_exempt']
 
     def get_stock_on_hand(self, obj):
         return obj.stock_on_hand()

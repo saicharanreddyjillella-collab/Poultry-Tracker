@@ -20,6 +20,7 @@ class Party(models.Model):
     address = models.TextField(blank=True)
     state = models.CharField(max_length=80, blank=True)
     gst_number = models.CharField(max_length=20, blank=True)
+    state_code = models.CharField(max_length=2, blank=True, help_text="GST state code; the GSTIN's first two digits when there is one")
     pan = models.CharField(max_length=15, blank=True)
     party_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='BOTH')
     control_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='parties')

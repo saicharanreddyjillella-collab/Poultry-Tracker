@@ -381,7 +381,30 @@ notes account for apart from what was paid, and the cost-centre statement's "rec
 a live note can't be cancelled until the note is. Layer's egg stock is not changed by a credit note (returned eggs
 are not resold).
 
-### 14.13 Still to come
-GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), grouped reports with
-drill-down (B6), sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the
-core, and the Chicken Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand).
+### 14.13 GST (B4, C9) — `accounting/gst.py`, `invoicing/services.py`, `invoicing/gst_reports.py`
+Switched per business by `Business.gst_registered`; documents dated on or after `gst_registered_from` use the
+registered treatment (turning the switch on asks to confirm, needs a valid GSTIN and a state code). Items carry
+`hsn`, `gst_rate` (0/5/12/18/28) and `gst_exempt` (ticked by the owner; the core never guesses); lines can override.
+Parties carry `state_code` (from the GSTIN's first two digits, or typed). GSTINs are checked for format, state and
+check character. Place of supply is party state vs business state: same = CGST + SGST (half each, the second the
+remainder), different = IGST; a party with no state counts as same-state. Tax is rounded per line to the paisa;
+a document that carries tax is rounded to the rupee, the difference going to `ROUNDOFF` (Indirect Expenses).
+- **Not registered:** sales charge no tax and print as a *Bill of Supply*. Purchase tax goes into the line's ledger
+  and the stock value (so average cost includes it) and is kept on the line (`claimed=False`) for the "GST paid"
+  report.
+- **Registered:** sales credit `GSTOUT_CGST/SGST/IGST`, bills debit `GSTIN_CGST/SGST/IGST` (both in Duties & Taxes,
+  made on first use; input tax keeps a debit balance, the Tally way). A document with only exempt lines prints
+  as a Bill of Supply; 0% taxable and exempt are kept apart.
+- **Notes** reverse tax in proportion to the amount taken back; the note that exhausts a line takes the remainder, so
+  a full return reverses the tax exactly. Cancelling reverses the voucher, tax included.
+- **Hooks only:** `Invoice.reverse_charge` (True is refused for now), `Invoice.e_docs` (reserved for e-invoice / e-way
+  bill numbers), `invoicing.services.DOCUMENT_HOOKS` (`fn(invoice, event)`, `'created'`/`'cancelled'`; may veto a cancel).
+- **Report:** `GET /api/invoicing/reports/gst-purchases/?business&from&to` — by month, supplier and rate: taxable,
+  CGST/SGST/IGST, claimed vs counted in cost. (GSTR-1, GSTR-3B and set-off follow in part 2.)
+- Not covered: Chicken Center posts its own vouchers, so its invoices stay untaxed until it moves onto `create_invoice`.
+
+### 14.14 Still to come
+GSTR-1 / GSTR-3B summaries and month-end set-off (B4 part 2), bank and cash reconciliation (C13), Tally's voucher
+types and reports (grouped layouts with drill-down: B6), sites as data (the rest of C7), Feeds' grower payments,
+purchases and expenses posting to the core, and the Chicken Center moving to the periodic-stock method (its shrinkage
+still credits Stock in Hand). The build plan and the owner's decisions are in `docs/ACCOUNTING_CORE_PLAN.md`.
