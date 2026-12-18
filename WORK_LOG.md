@@ -1642,3 +1642,11 @@ Built in the accounting core, for every business; Layer plugs in only through it
   Feeds has no accounting pages yet, so it has none.
 - Tests: core tests on the made-up dairy (figures worked by hand), Layer test (shed to flocks, net profit still adds
   up), API role tests, a browser test. Boundary test unchanged.
+
+### Step 5 follow-up: two fixes after review  ✅ DONE (18 Dec 2026)
+- Two requests for the same month at once could post it twice. The run now locks the business's assets inside the
+  transaction and checks again, so the second request is refused. Sales and undo take the same lock. Test with two
+  threads (it fails without the lock).
+- Changing an asset's rate, method or value left now applies from the next month not yet posted. A month is the year's
+  amount by its end less the year's amount by the end of the month before, both at the current figures, so months
+  already posted are never re-worked and nothing is caught up. With no change the figures are exactly as before.
