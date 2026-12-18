@@ -1650,3 +1650,22 @@ Built in the accounting core, for every business; Layer plugs in only through it
 - Changing an asset's rate, method or value left now applies from the next month not yet posted. A month is the year's
   amount by its end less the year's amount by the end of the month before, both at the current figures, so months
   already posted are never re-worked and nothing is caught up. With no change the figures are exactly as before.
+
+
+## Step 6, part 1 — Contra and credit/debit notes (B3)  ✅ DONE (18 Dec 2026)
+- **Move money** (accounting core, every business): cash ↔ bank ↔ UPI (and any bank ledger you add). New voucher type
+  Contra; refuses the same ledger twice, anything that isn't a cash or bank ledger, and zero. Layer has a "Move money"
+  page; the owner can undo a move.
+- **Credit notes and debit notes**: an invoice or bill gets a button to take back part of each line. A credit note lowers
+  the sale (and the flock's income) and what the customer owes; a debit note lowers the bill and sends stock back to the
+  supplier. Can't take back more than the line held, across all earlier notes. Numbered `SRL-CN/…` and `SRL-B-DN/…`.
+- Stock comes back at what the sale cost (or goes back at what the bill cost, without moving the average cost of what is
+  left); a "money only" tick leaves stock alone. A debit note can't send back stock already used.
+- **A credit note is not money received.** The flock report's "received" is unchanged by a note; earned, billed and
+  what is due all fall. (This was the known gap flagged when the flock report was built.)
+- An invoice with a live note can't be cancelled until the note is cancelled; a note can't reach into another business.
+- Egg stock in Layer is not changed by a credit note (returned eggs are not resold).
+- Migrations: accounting 0014, inventory 0005, invoicing 0004 — choices and two nullable columns, no data moves.
+- Tests: contra (5), notes core (11), flock report with a note, API roles with real tokens (4), browser test (2).
+- Review fixes: two notes made at the same moment can no longer take back the same goods (the invoice's lines are
+  locked; test with two threads, fails without it); a free-standing note's party must belong to its business.

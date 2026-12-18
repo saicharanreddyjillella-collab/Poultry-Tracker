@@ -12,7 +12,7 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceLine
         fields = ['id', 'item', 'description', 'qty', 'unit', 'unit_label', 'rate', 'discount', 'amount', 'account_code',
-                  'cost_centre', 'cost_centre_name']
+                  'cost_centre', 'cost_centre_name', 'against_line']
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
@@ -25,12 +25,15 @@ class InvoiceSerializer(serializers.ModelSerializer):
     business_info = serializers.SerializerMethodField()
     due = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
+    against_number = serializers.CharField(source='against.number', read_only=True, default=None)
+    credited = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
         fields = ['id', 'kind', 'number', 'business', 'party', 'party_name', 'party_phone', 'party_address',
                   'party_gst', 'business_info', 'date', 'due_date', 'ref_no', 'subtotal', 'discount', 'total', 'note',
-                  'voucher', 'source_module', 'cancelled', 'whatsapp_status', 'lines', 'due', 'status', 'created_at']
+                  'voucher', 'source_module', 'cancelled', 'whatsapp_status', 'lines', 'due', 'status', 'created_at',
+                  'against', 'against_number', 'credited']
 
     def get_business_info(self, obj):
         """The letterhead: who the invoice is from (or the bill is to), as set in the business's settings."""
@@ -48,6 +51,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
             from .services import paid_status
             paid = paid_status([obj])
         return paid[obj.id]
+
+    def get_credited(self, obj):
+        """What credit or debit notes have taken off this invoice or bill (live notes only)."""
+        return sum((n.total for n in obj.notes.select_related('voucher') if not n.cancelled), 0)
 
     def get_due(self, obj):
         return self._paid(obj)['due']

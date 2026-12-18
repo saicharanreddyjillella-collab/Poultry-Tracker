@@ -33,5 +33,7 @@ urlpatterns = [
     path('depreciation/run/', asset_views.depreciation_run),
     path('depreciation/runs/', asset_views.depreciation_runs),
     path('depreciation/runs/<int:run_id>/undo/', asset_views.depreciation_undo),
+    path('contra/', views.contra_view),
+    path('cash-bank-ledgers/', views.cash_bank_ledgers),
     path('book-lock/', views.book_lock),
 ]

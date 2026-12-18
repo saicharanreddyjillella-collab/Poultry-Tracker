@@ -89,6 +89,10 @@ rate, money by shed.
   straight line); each month, once it is over, one button posts the depreciation (months go in order, the latest can be
   undone). Selling shows the gain or loss before you confirm. To put shed depreciation on the flocks, leave the asset
   "charged to the business" and give Depreciation a rule on **Share overheads**; post the month's depreciation first.
+- **Move money** — cash put in the bank, taken out, bank to UPI. Profit doesn't change; the owner can undo a move.
+- **Credit note / Debit note** — on an invoice or bill, take back some of each line (returned eggs, an allowance on
+  price, feed sent back). What the customer owes (or you owe) falls and the sale is lowered on the flock; money
+  received is unchanged. Cancelling an invoice that has a note means cancelling the note first.
 - Owner: **Day Close** (lock the books up to a date), **Activity** (who changed what), **Settings**.
 
 ## How profit is worked out

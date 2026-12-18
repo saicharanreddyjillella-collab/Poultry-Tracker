@@ -17,6 +17,8 @@ class StockMovement(models.Model):
         ('PRODUCE_IN', 'Produced In'),
         ('CONSUME_OUT', 'Consumed In Production'),
         ('SHRINKAGE_OUT', 'Shrinkage/Mortality Out'),
+        ('SALE_RETURN', 'Sale Return In'),            # credit note: stock comes back
+        ('PURCH_RETURN', 'Purchase Return Out'),      # debit note: stock goes back to the supplier
         ('ADJUST', 'Adjustment'),
     ]
 

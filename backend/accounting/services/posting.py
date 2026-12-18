@@ -123,6 +123,46 @@ def reverse_voucher(voucher, user=None):
     return rev
 
 
+CASH_BANK_GROUPS = ('cash', 'bank')
+
+
+def in_group(account, codes):
+    """True when the ledger sits in one of these groups, or in a sub-group of one."""
+    g = account.group
+    while g is not None:
+        if g.code in codes:
+            return True
+        g = g.parent
+    return False
+
+
+@transaction.atomic
+def post_contra(*, date, from_account, to_account, amount, business=None, narration='', user=None):
+    """Move money between two cash/bank ledgers (cash deposited, withdrawn, bank to UPI). One voucher of type
+    CONTRA: debit the ledger it goes to, credit the one it leaves. Nothing else is touched."""
+    amount = D(amount).quantize(CENT, rounding=ROUND_HALF_UP)
+    if amount <= 0:
+        raise ValidationError("Amount must be more than zero.")
+    accounts = []
+    for a in (from_account, to_account):
+        acc = Account.objects.filter(code=a).first() if isinstance(a, str) else a
+        if acc is None:
+            raise ValidationError("Pick the cash or bank ledger.")
+        if not in_group(acc, CASH_BANK_GROUPS):
+            raise ValidationError(f"{acc.name} is not a cash or bank ledger.")
+        accounts.append(acc)
+    src, dest = accounts
+    if src.pk == dest.pk:
+        raise ValidationError("Pick two different ledgers.")
+    for acc in accounts:
+        if acc.business not in (business or registry.DEFAULT_BUSINESS, 'common'):
+            raise ValidationError(f"{acc.name} belongs to another business.")
+    return post_voucher(date=date, vtype='CONTRA', business=business,
+                        narration=narration or f"Moved ₹{amount:,.2f} from {src.name} to {dest.name}",
+                        source_module='accounting.contra', user=user,
+                        lines=[{'account': dest, 'debit': amount}, {'account': src, 'credit': amount}])
+
+
 @transaction.atomic
 def set_party_opening(*, party, amount, as_of, user=None):
     """Post a party's opening balance (business-agnostic core helper).

@@ -367,7 +367,21 @@ Depreciation can be given an `AllocationRule` like any overhead; `allocation.che
 until its depreciation is posted, and depreciation can't be redone or undone under a share. Owner changes; anyone with
 the business may look. Layer's page is behind the switch `layer_fixed_assets`.
 
-### 14.12 Still to come
+### 14.12 Contra and credit/debit notes (B3)
+`post_contra` (accounting/services/posting.py) moves money between two ledgers under Cash-in-Hand or Bank Accounts
+(voucher type `CONTRA`; same ledger, other ledgers and zero are refused). Credit and debit notes are `Invoice` rows
+of kind `CRN` / `DBN` (numbers `<prefix>-CN/…`, `<bill prefix>-DN/…`), made by `invoicing.services.create_note`:
+a credit note debits each line's income ledger (the original line's cost centre, so a flock's income falls) and
+credits the customer; a debit note mirrors it for a supplier bill. Lines that name `against_line` take item, ledger
+and rate from the original and can't take back more than it holds (earlier live notes counted). Stock comes back as
+`SALE_RETURN` (at what the sale cost) or goes back as `PURCH_RETURN` (the purchase pool's cost falls with it, so the
+average of what is left does not move); `stock=False` is a money-only allowance. A note given `against` is set
+against that bill with a `BillAllocation`. A note is **not money received**: `receivables.settle_split` keeps what
+notes account for apart from what was paid, and the cost-centre statement's "received" excludes it. An invoice with
+a live note can't be cancelled until the note is. Layer's egg stock is not changed by a credit note (returned eggs
+are not resold).
+
+### 14.13 Still to come
 GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), grouped reports with
 drill-down (B6), sites as data (the rest of C7), Feeds' grower payments, purchases and expenses posting to the
 core, and the Chicken Center moving to the periodic-stock method (its shrinkage still credits Stock in Hand).

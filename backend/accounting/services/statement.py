@@ -15,8 +15,8 @@ from math import ceil
 
 from django.db import transaction
 
-from ..models import Account, AccountGroup, AllocationRun, Entry, ReportLine, ReportLineAssignment
-from .receivables import BUCKETS, paid_by_bill
+from ..models import Account, AccountGroup, AllocationRun, Entry, ReportLine, ReportLineAssignment, Voucher
+from .receivables import BUCKETS, NOTE_TYPES, settle_split
 
 ZERO = Decimal('0')
 RATE_DAYS = 28        # "at the current rate" and "what it has lately sold for" = the last four weeks
@@ -171,34 +171,39 @@ class CentreBooks:
         """(received, {party: [(bill date, still due)]}) for this centre's sales up to `day`, by what had
         been paid by then. A sale with no party on it (cash) counts as received.
 
-        "Paid" is whatever took the bill off the party's account, so a credit note would count as money
-        received; credit notes arrive with B3, which has to take them out here."""
+        A credit note is not money received: it makes the sale worth less. What was paid in cash is the bill's
+        set-off less what notes account for, and it is shared over the centre's part of the sale. The note's own
+        voucher is skipped here: it lowers the centre's income, which `earned` already reads from the books."""
         income = {}
         for d, _, amount, is_income, e in self.money:
             if is_income and d <= day:
                 income[e.voucher_id] = income.get(e.voucher_id, ZERO) + amount
+        notes = set(Voucher.objects.filter(id__in=list(income), type__in=NOTE_TYPES).values_list('id', flat=True))
         parties = {}
         for e in (Entry.objects.filter(voucher_id__in=list(income), party__isnull=False)
                   .select_related('party').order_by('id')):
             parties.setdefault(e.voucher_id, e.party)
         received, due = ZERO, {}
         for voucher_id, amount in income.items():
+            if voucher_id in notes:
+                continue
             party = parties.get(voucher_id)
             if party is None:
                 received += amount
                 continue
             key = (party.id, day)
             if key not in cache:
-                cache[key] = paid_by_bill(party, 'receivable', upto=day)
-            bills, paid = cache[key]
+                cache[key] = settle_split(party, 'receivable', upto=day)
+            bills, paid, credited = cache[key]
             bill = bills.get(voucher_id)
             if bill is None:                              # the party is on it but owes nothing for it
                 received += amount
                 continue
-            got = money(amount * paid[voucher_id] / bill['amount'])
+            got = money(amount * (paid[voucher_id] - credited[voucher_id]) / bill['amount'])
+            worth = money(amount * (bill['amount'] - credited[voucher_id]) / bill['amount'])
             received += got
-            if amount - got > 0:
-                due.setdefault(party, []).append((bill['date'], amount - got))
+            if worth - got > 0:
+                due.setdefault(party, []).append((bill['date'], worth - got))
         return received, due
 
     def raw(self, start, end, cache):

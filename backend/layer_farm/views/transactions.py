@@ -283,6 +283,18 @@ _MODEL_MAP = {
 @permission_classes([IsAuthenticated])
 @clean_errors
 def reverse_entry(request, kind, pk):
+    if kind == 'contra':                               # a move between cash and bank is a bare voucher
+        from accounting.models import Voucher
+        v = Voucher.objects.filter(pk=pk, type='CONTRA', business=BUSINESS).first()
+        if v is None:
+            return Response({'error': 'Not found'}, status=404)
+        if v.is_reversed:
+            return Response({'error': 'Already reversed.'}, status=400)
+        try:
+            reverse_transaction(v, user=request.user)
+            return Response({'status': 'reversed', 'kind': kind, 'id': pk})
+        except ValidationError as e:
+            return err(e)
     model = _MODEL_MAP.get(kind)
     if not model:
         return Response({'error': f'Unknown type: {kind}'}, status=400)

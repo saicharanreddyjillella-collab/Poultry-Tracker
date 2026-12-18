@@ -10,7 +10,7 @@ from .models import Account, AccountGroup, Business, CostCentre, Party, ReportLi
 from .params import business_param, checked_business
 from .serializers import (AccountGroupSerializer, AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer,
                           ReportLineAssignmentSerializer, ReportLineSerializer, VoucherSerializer)
-from .services import party_ledger, account_ledger, trial_balance, profit_and_loss, pnl_detailed, cash_book, balance_sheet
+from .services import post_contra, party_ledger, account_ledger, trial_balance, profit_and_loss, pnl_detailed, cash_book, balance_sheet
 
 
 def _filter_business(qs, request):
@@ -398,3 +398,37 @@ def balance_sheet_view(request):
     upto = request.query_params.get('upto')
     biz = business_param(request)
     return Response(balance_sheet(upto=upto, business=biz))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def contra_view(request):
+    """Move money between cash and bank ledgers: {business, date, from_account, to_account, amount, narration?}."""
+    from django.core.exceptions import ValidationError
+    from django.utils.dateparse import parse_date
+    d = request.data
+    business = checked_business(d.get('business'))
+    if not business:
+        return Response({'error': 'A business is needed.'}, status=400)
+    day = parse_date(str(d.get('date') or ''))
+    if not day:
+        return Response({'error': 'Enter the date as YYYY-MM-DD.'}, status=400)
+    try:
+        v = post_contra(date=day, from_account=d.get('from_account'), to_account=d.get('to_account'),
+                        amount=d.get('amount') or 0, business=business, narration=d.get('narration', ''),
+                        user=request.user)
+    except (ValidationError, ArithmeticError) as e:
+        return Response({'error': ' '.join(e.messages) if hasattr(e, 'messages') else 'Check the amount.'}, status=400)
+    return Response({'id': v.id, 'date': v.date, 'narration': v.narration}, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def cash_bank_ledgers(request):
+    """The ledgers money can sit in: everything under Cash-in-Hand and Bank Accounts, for ?business=."""
+    from .services.posting import CASH_BANK_GROUPS, in_group
+    biz = business_param(request)
+    qs = Account.objects.filter(active=True, type='ASSET').select_related('group', 'group__parent')
+    if biz:
+        qs = qs.filter(business__in=[biz, 'common'])
+    return Response([{'code': a.code, 'name': a.name, 'group': a.group.name} for a in qs if in_group(a, CASH_BANK_GROUPS)])
