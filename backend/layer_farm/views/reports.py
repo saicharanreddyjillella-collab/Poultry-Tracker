@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from ..models import LayerFarm, LayerFlock
-from ..flock_report import COST_LINES, INCOME_LINES, farm_report, flock_report, line_entries
+from ..flock_report import farm_report, flock_report, line_entries, line_keys
 from ..production import COST_NAMES, production_summary
 from ..alerts import dashboard_alerts, stock_alerts
 
@@ -203,7 +203,7 @@ def _farm_flocks(request):
 
 def _entries(request, flocks, as_of, period):
     line = request.query_params.get('line')
-    if line not in dict(COST_LINES + INCOME_LINES):
+    if line not in line_keys():
         raise ValidationError({'detail': 'Pick a cost or income line.'})
     return Response(line_entries(flocks, line, as_of, period))
 

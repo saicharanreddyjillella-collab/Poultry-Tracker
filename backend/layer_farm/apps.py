@@ -12,6 +12,12 @@ class LayerFarmConfig(AppConfig):
         from .services import reverse_transaction
         CANCEL_HOOKS['layer.'] = lambda voucher, user: reverse_transaction(voucher, user=user)
         post_save.connect(_flock_centre, sender='layer_farm.LayerFlock', dispatch_uid='layer_flock_centre')
+        # What this app gives the accounting core: flock statements, and month-end sharing with its bases.
+        from accounting.services import statement
+        from .flock_report import LayerProvider
+        from .services import overheads
+        statement.register('layer', LayerProvider())
+        overheads.register()
         from core.app_settings import GUARDS
         GUARDS.setdefault('layer_track_by_shed', []).append(_split_flocks_block_shed_off)
         GUARDS.setdefault('layer_overhead_rules', []).append(_waiting_overheads_block_switch_off)

@@ -328,21 +328,29 @@ The owner adds, renames, moves and deletes their own groups and moves ledgers (C
 type, nothing moves into or out of "Charged to flocks", and a business's own group takes only that
 business's ledgers. Grouped report layouts with drill-down come with B6.
 
-### 14.9 The flock report — `layer_farm/flock_report.py`
-Stores nothing. Money is the flock's cost centre (reversed vouchers out); birds, eggs and feed are the daily
-entries; "received" is each sale's paid share from receivables settlement (`paid_by_bill`) as at the date.
-*Shed share* is what an `Expense` split across flocks charged to it (labour stays on its own line). Eggs in
-stock at the lower of cost to produce (flock costs ÷ eggs laid) and the flock's last four weeks' average egg rate (cost when it sold none) is a report estimate, never posted. A farm report sums the
-flocks' raw figures and works the ratios from the sums. Not yet: breed standards, eggs used on the farm,
-money by shed, Feeds batches (not on these books).
+### 14.9 The cost-centre statement — `accounting/services/statement.py`
+What a cost centre (or several together) has cost and earned on any date, to date and for a period: costs and
+income by line, received and still due by age, profit, payback, cost per unit, break-even, and stock at the lower
+of cost or recent sale value (an estimate, never posted). Stores nothing: money is the centre's entries (reversed
+vouchers out), "received" is each sale's paid share from receivables settlement (`paid_by_bill`) as at the date.
+Several centres are their raw sums added up, and the ratios worked from the sums.
 
-### 14.10 Overhead sharing (G3) — `layer_farm/services/overheads.py`
-Behind the admin switch `layer_overhead_rules`. A shared expense whose head has an `OverheadRule` is posted with
-no cost centre. After the month ends, `run()` posts one journal per head dated the last day of the month: the head
-debited once per flock (tagged to its cost centre) by bird-days, eggs laid or feed kg, and credited once untagged.
-Same account both sides, so the P&L doesn't move. "Waiting" is just the head's untagged entries in the month from
-the switch-on day, so re-runs are safe and reversing the journal undoes a share. `OverheadRun` links the voucher
-and keeps the figures the shares were worked from.
+- **Lines are data.** `ReportLine` rows are a business's lines; `ReportLineAssignment` puts a ledger or a group on
+  one. An entry goes on its ledger's line, else the nearest group's, else the catch-all — and a cost with no line
+  of its own, on a voucher that shares costs out, goes on the shared-costs line. The owner edits both
+  (`/api/accounting/report-lines/`, `report-line-assignments/`).
+- **Production is the app's.** An app registers a `statement.Provider` for its business: units and output for a
+  window, the pack size, its default lines. Layer's is in `layer_farm/flock_report.py` (birds, eggs, feed, trays
+  of 30), which also lays the statement out as the flock and farm report.
+
+### 14.10 Month-end allocation (G3) — `accounting/services/allocation.py`
+A cost posted for a business as a whole, on a ledger with an `AllocationRule`, waits with no cost centre. After the
+month ends, `run()` posts one journal per ledger dated the last day of the month: the ledger debited once per cost
+centre (tagged), by the rule's base, and credited once untagged. Same account both sides, so the P&L doesn't move.
+"Waiting" is just the ledger's untagged entries in the month from the switch-on day, so re-runs are safe and
+reversing the journal undoes a share. `AllocationRun` links the voucher and keeps the figures the shares were worked
+from. Apps register their switch and their bases; Layer's are bird-days, eggs laid and feed kg, behind the admin
+switch `layer_overhead_rules` (`layer_farm/services/overheads.py`).
 
 ### 14.11 Still to come
 GST (C9, optional per business), bank and cash reconciliation and Tally export (C13), grouped reports with

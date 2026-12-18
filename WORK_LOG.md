@@ -1594,3 +1594,20 @@ old code); layer_farm/tests/test_review_fixes.py; e2e layer-review-fixes.spec.
 - Not included: money by shed (comes with fixed assets, which needs shed cost centres too).
 - Migration layer_farm 0011 (two new tables, no data moved).
 - Tests: layer_farm/tests/test_overheads.py (hand-worked shares); e2e layer-overheads.spec.js.
+
+
+## Flock report and overhead sharing moved into the accounting core  ✅ DONE (17 Dec 2026)
+Both were built inside the Layer app; the money side of each belongs to every business. Nothing on any screen
+and no figure changed.
+- The accounting core now has a cost-centre statement (`services/statement.py`: costs and income by line,
+  received, due, profit, payback, cost per unit, stock value) and month-end allocation
+  (`services/allocation.py`: rules, preview, run, undo).
+- Report lines are data: which line a ledger counts on is a row the owner can change
+  (`/api/accounting/report-lines/`, `report-line-assignments/`), not a ledger code in the code or a word in its
+  name. Existing ledgers keep the line they had. A new ledger counts under Other until it is put on a line.
+- Layer supplies birds, eggs and feed, and its three ways of sharing (bird-days, eggs, feed kg).
+- Migration `layer_farm/0012` moves existing rules and runs across with their journals (reversible, tested).
+- Checked before and after: every flock report, farm report and overhead answer the tests make, and every
+  ledger entry they post, is identical; a database built with the old code gives byte-identical reports,
+  trial balance and P&L after migrating.
+- New: core tests on a made-up dairy business, and a test that the core doesn't mention an app's business.
