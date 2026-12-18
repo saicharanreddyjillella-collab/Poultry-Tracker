@@ -1,12 +1,11 @@
-"""Tally's group tree, and which group each built-in ledger sits in (B2).
+"""Tally's group tree (B2). Which group each built-in ledger sits in, and any group an app adds that nets to
+nothing for the business, come from `accounting.registry`.
 
-Pure data and small functions — no models — so the migration, the seed command and the models can
-all use it. Each entry: (code, name, nature, affects_gross_profit, children). A sub-group takes its
-parent's nature and flags; "Charged to flocks" is ours: stock a flock used is charged to it against
-an offset, so the pair nets to nothing for the business and only shows in profit per flock."""
+Pure data and small functions — no models. Each entry: (code, name, nature, affects_gross_profit, children).
+A sub-group takes its parent's nature and flags."""
+from . import registry
 
 ASSET, LIABILITY, INCOME, EXPENSE = 'ASSET', 'LIABILITY', 'INCOME', 'EXPENSE'
-FLOCK_GROUP = 'flock_charges'
 
 TREE = [
     ('capital', 'Capital Account', LIABILITY, False, [('reserves', 'Reserves & Surplus')]),
@@ -25,66 +24,51 @@ TREE = [
     ('direct_inc', 'Direct Incomes', INCOME, True, []),
     ('indirect_inc', 'Indirect Incomes', INCOME, False, []),
     ('purchases', 'Purchase Accounts', EXPENSE, True, []),
-    ('direct_exp', 'Direct Expenses', EXPENSE, True, [(FLOCK_GROUP, 'Charged to flocks')]),
+    ('direct_exp', 'Direct Expenses', EXPENSE, True, []),
     ('indirect_exp', 'Indirect Expenses', EXPENSE, False, []),
 ]
 
-# The built-in ledgers (seed_accounts) and where each is filed.
-LEDGER_GROUP = {
-    'CASH': 'cash', 'BANK': 'bank', 'UPI': 'bank',
-    'STOCK': 'stock', 'RAWSTOCK': 'stock', 'FINSTOCK': 'stock', 'EGGSTOCK': 'stock', 'FLOCKWIP': 'stock',
-    'DEBTORS': 'debtors', 'CREDITORS': 'creditors', 'FARMERPAY': 'creditors',
-    'SALES': 'sales', 'EGGSALES': 'sales', 'CULLSALES': 'sales', 'MANURESALES': 'sales',
-    'PURCHASES': 'purchases', 'RAWPUR': 'purchases', 'CHICKPUR': 'purchases', 'PREMIXPUR': 'purchases',
-    'MEDPUR': 'purchases', 'VACCINEPUR': 'purchases',
-    'FEEDUSED': FLOCK_GROUP, 'MEDUSED': FLOCK_GROUP, 'STOCKUSED': FLOCK_GROUP, 'OTHERUSED': FLOCK_GROUP,
-    'TRANSPORT': 'indirect_exp', 'LABOUR': 'indirect_exp', 'ICE': 'indirect_exp', 'FUEL': 'indirect_exp',
-    'WOOD': 'indirect_exp', 'COVERS': 'indirect_exp', 'FOOD': 'indirect_exp', 'STATIONERY': 'indirect_exp',
-    'RENT': 'indirect_exp', 'ELECTRICITY': 'indirect_exp', 'SHRINKAGE': 'indirect_exp', 'MISC': 'indirect_exp',
-    # Not Direct Expenses: that would move it into cost of goods sold and change gross profit.
-    'MILLING': 'indirect_exp',
-    'CAPITAL': 'capital', 'OBE': 'capital',
-}
-
-
 def flat():
     """[(code, name, parent_code or None, nature, affects_gross_profit, nets_to_zero)], parents first."""
-    out = []
+    out, extra = [], registry.NETTING_GROUP
     for code, name, nature, gross, kids in TREE:
         out.append((code, name, None, nature, gross, False))
-        for kid in kids:
-            kcode, kname = kid[0], kid[1]
-            out.append((kcode, kname, code, nature, gross, kcode == FLOCK_GROUP))
+        for kcode, kname in kids:
+            out.append((kcode, kname, code, nature, gross, False))
+        if extra and extra[0] == code:
+            out.append((extra[1], extra[2], code, nature, gross, True))
     return out
 
 
-_INFO = {c: (parent, nature, gross, nets) for c, _n, parent, nature, gross, nets in flat()}
+def _info():
+    return {c: (parent, nature, gross, nets) for c, _n, parent, nature, gross, nets in flat()}
 
 
 def root_of(code):
-    while _INFO[code][0]:
-        code = _INFO[code][0]
+    info = _info()
+    while info[code][0]:
+        code = info[code][0]
     return code
 
 
 def derived(code):
     """(ledger type, P&L group) a ledger gets from a built-in group."""
-    _p, nature, gross, nets = _INFO[code]
+    _p, nature, gross, nets = _info()[code]
     ledger_type = 'EQUITY' if root_of(code) == 'capital' else nature
-    pnl = 'FLOCK' if nets else 'COGS' if nature == EXPENSE and gross else 'OPEX'
+    pnl = 'NETS' if nets else 'COGS' if nature == EXPENSE and gross else 'OPEX'
     return ledger_type, pnl
 
 
 def group_for(code, ledger_type, pnl_group):
     """The built-in group an existing ledger goes in. The ledger's own code decides only when that gives it
     the type and P&L group it already has, so filing a ledger can never move a figure in any report."""
-    mapped = LEDGER_GROUP.get(code)
+    mapped = registry.LEDGER_GROUP.get(code)
     if mapped:
         t, p = derived(mapped)
         if t == ledger_type and (ledger_type != EXPENSE or p == pnl_group):
             return mapped
     if ledger_type == EXPENSE:
-        return {'FLOCK': FLOCK_GROUP, 'COGS': 'purchases'}.get(pnl_group, 'indirect_exp')
+        return {'NETS': registry.netting_group_code(), 'COGS': 'purchases'}.get(pnl_group, 'indirect_exp')
     return {'LIABILITY': 'current_liab', 'EQUITY': 'capital', 'INCOME': 'sales'}.get(ledger_type, 'current_assets')
 
 

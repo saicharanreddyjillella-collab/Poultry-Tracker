@@ -1,7 +1,7 @@
 """The chart-of-accounts rules (B2): filing a ledger, and what the owner may move where."""
 from django.core.exceptions import ValidationError
 
-from .. import group_defaults as gd
+from .. import group_defaults as gd, registry
 from ..models import AccountGroup
 
 
@@ -12,7 +12,7 @@ class NeedsConfirm(ValidationError):
 def derive(group):
     """(ledger type, P&L group) a ledger under this group gets."""
     ledger_type = 'EQUITY' if group.root().code == 'capital' else group.nature
-    pnl = 'FLOCK' if group.nets_to_zero else 'COGS' if group.nature == 'EXPENSE' and group.affects_gross_profit else 'OPEX'
+    pnl = 'NETS' if group.nets_to_zero else 'COGS' if group.nature == 'EXPENSE' and group.affects_gross_profit else 'OPEX'
     return ledger_type, pnl
 
 
@@ -36,7 +36,7 @@ def file_unfiled():
 
 
 def is_builtin(account):
-    return account.code in gd.LEDGER_GROUP
+    return account.code in registry.LEDGER_GROUP
 
 
 def check_ledger_move(account, group, confirmed):
@@ -44,10 +44,11 @@ def check_ledger_move(account, group, confirmed):
     if group.business and account.business != group.business:
         raise ValidationError(f"{group.name} belongs to one business; {account.code} is "
                               f"{'shared' if account.business == 'common' else 'another business'}'s.")
-    old_flock = account.group is not None and account.group.nets_to_zero
-    if old_flock != group.nets_to_zero:
-        raise ValidationError("Flock charges stay in 'Charged to flocks': each is offset against a matching entry, "
-                              "so moving one would put the business's profit out.")
+    was_netted = account.group is not None and account.group.nets_to_zero
+    if was_netted != group.nets_to_zero:
+        netting = account.group if was_netted else group
+        raise ValidationError(f"Ledgers in '{netting.name}' stay there, and nothing else goes in: each is offset "
+                              "against a matching entry, so moving one would put the business's profit out.")
     new_type, new_pnl = derive(group)
     type_changes = new_type != account.type
     if type_changes and (is_builtin(account) or account.is_party_control):
@@ -90,7 +91,7 @@ def check_group_move(group, parent, confirmed):
     if parent.pk == group.pk or parent in group.descendants():
         raise ValidationError("A group can't sit inside itself.")
     if parent.nets_to_zero or group.nets_to_zero:
-        raise ValidationError("Nothing can be moved into or out of 'Charged to flocks'.")
+        raise ValidationError(f"Nothing can be moved into or out of '{(parent if parent.nets_to_zero else group).name}'.")
     new_type, new_pnl = derive(parent)
     below = [a for g in [group] + group.descendants() for a in g.accounts.all()]
     if parent.business and group.business and parent.business != group.business:

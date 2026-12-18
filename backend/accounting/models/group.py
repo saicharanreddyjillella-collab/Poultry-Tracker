@@ -16,7 +16,7 @@ class AccountGroup(models.Model):
     nature = models.CharField(max_length=9, choices=NATURE)
     # Income / expense that counts above the gross-profit line (sales, purchases, direct costs).
     affects_gross_profit = models.BooleanField(default=False)
-    # Flock charges: shown in profit per flock, net to nothing for the business.
+    # Charges that net to nothing for the business: shown in profit per cost centre only.
     nets_to_zero = models.BooleanField(default=False)
     business = models.CharField(max_length=20, blank=True, default='', validators=[known_business])
     reserved = models.BooleanField(default=False)

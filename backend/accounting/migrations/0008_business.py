@@ -2,7 +2,7 @@ import django.core.validators
 from django.db import migrations, models
 
 import accounting.validators
-from accounting.business_defaults import CODES, defaults
+from ._chart_0008 import CODES, defaults
 
 BUSINESS_CHOICES_FIELDS = [('account', 'common'), ('party', 'chicken_center'), ('voucher', 'chicken_center')]
 

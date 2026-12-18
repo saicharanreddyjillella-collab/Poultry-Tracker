@@ -1,4 +1,7 @@
-"""What each built-in business's settings were before they became data (B1): the old built-in names,
+"""A frozen copy of the built-in businesses as they were when migration 0008 made their rows. Migrations use this,
+not the live data, so an old database upgrades the way it always did.
+
+What each built-in business's settings were before they became data (B1): the old built-in names,
 and the server environment variables that overrode them.
 
 Used by the migration that creates the Business rows, and — for one release — as the answer when a

@@ -3,13 +3,12 @@ from ..validators import known_business
 
 
 class CostCentre(models.Model):
-    """Something money is tracked against beyond the chart of accounts — a flock, a shed, a batch,
-    a vehicle (C12). Any voucher line may carry one; the cost-centre report gives profit per centre.
-    An app links its own record through source_module/source_ref (e.g. 'layer.flock', '12')."""
-    KIND = [('FLOCK', 'Flock'), ('SHED', 'Shed'), ('BATCH', 'Batch'), ('VEHICLE', 'Vehicle'), ('OTHER', 'Other')]
+    """Something money is tracked against beyond the chart of accounts — a batch, a vehicle, a herd (C12).
+    Any voucher line may carry one; the cost-centre report gives profit per centre. `kind` is a label the
+    app chooses. An app links its own record through source_module/source_ref (e.g. 'app.record', '12')."""
 
     name = models.CharField(max_length=120)
-    kind = models.CharField(max_length=8, choices=KIND, default='OTHER')
+    kind = models.CharField(max_length=8, default='OTHER')
     business = models.CharField(max_length=20, validators=[known_business])
     parent = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='children')
     source_module = models.CharField(max_length=40, blank=True)

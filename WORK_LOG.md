@@ -1611,3 +1611,17 @@ and no figure changed.
   ledger entry they post, is identical; a database built with the old code gives byte-identical reports,
   trial balance and P&L after migrating.
 - New: core tests on a made-up dairy business, and a test that the core doesn't mention an app's business.
+
+### Accounting core made fully generic (second part of the move)
+- Everything in `accounting/` that named a business is gone: the built-in businesses (names, invoice prefixes,
+  stock method), the chart of ledgers, the group each sits in, and the default business now live in
+  `core/chart_defaults.py` and are handed to the core at start-up. A fresh install gets exactly the same 40
+  ledgers, 28 groups and 4 businesses as before (compared row by row).
+- The stored P&L group "charged to flocks" is now called "nets to nothing" (`FLOCK` -> `NETS`); migration
+  accounting 0012 renames the four ledgers it applies to. Screens show the same group name, "Charged to flocks".
+- Cost-centre "kind" is now a free label chosen by the app.
+- One message reworded: moving a ledger in or out of the "Charged to flocks" group now says "Ledgers in 'Charged to
+  flocks' stay there, and nothing else goes in: …". Everything else reads the same.
+- Old migrations keep frozen copies of the data they used, so an old database upgrades the way it always did.
+- Checked: every report and ledger entry in the Layer tests identical; an old database migrated gives byte-identical
+  reports, trial balance and P&L; backend 879 passed.
