@@ -278,3 +278,53 @@ def test_depreciation_cannot_be_undone_or_redone_under_a_share(sharing):
     buy(name='Late', cost=1000)
     with pytest.raises(ValidationError, match='already shared'):
         assets.run(BIZ, '2025-04')
+
+
+# ───────────────────── changes of rate, and two requests at once ─────────────────────
+
+def test_a_rate_change_applies_from_the_next_unposted_month_only(dairy):
+    a = buy()                                           # 10% straight line: 986.30, then 1,019.18
+    run_months(d(2025, 4), d(2025, 5))
+    posted = list(a.lines.order_by('month').values_list('month', 'amount'))
+    assets.update_asset(a, rate=20)
+    assets.run(BIZ, '2025-06')
+    assert list(a.lines.order_by('month').values_list('month', 'amount'))[:2] == posted     # April and May untouched
+    assert a.lines.get(month=d(2025, 6)).amount == D('1972.60')       # 20% of 120,000 for June's 30 days
+    assets.update_asset(a, method='WDV', residual=100000)
+    assets.run(BIZ, '2025-07')                                         # WDV: 20% of 120,000 for 31 days, then stops at 100,000
+    assert a.lines.get(month=d(2025, 7)).amount == D('2038.36')
+    assert a.lines.filter(month__lt=d(2025, 6)).count() == 2
+
+
+def test_a_change_does_not_move_a_sale_either(dairy):
+    a = buy()
+    run_months(d(2025, 4), d(2025, 5))
+    assets.update_asset(a, rate=20)
+    assert assets.sale_preview(a, d(2025, 6, 15), 0)['part_month'] == D('986.30')      # 15 days at 20%
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_requests_for_the_same_month_post_it_once():
+    import threading
+    from django.db import connection
+    call_command('seed_accounts', verbosity=0)
+    Business.objects.create(code=BIZ, name='Test Dairy')
+    Account.objects.create(code='MILKER', name='Milking machines', group=AccountGroup.objects.get(code='fixed_assets'),
+                           business=BIZ)
+    buy()
+    gate, results = threading.Barrier(2), []
+
+    def attempt():
+        try:
+            gate.wait(timeout=10)
+            results.append(assets.run(BIZ, '2025-04'))
+        except ValidationError as e:
+            results.append(e)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=attempt) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join(timeout=30) for t in threads]
+    assert sorted(type(r).__name__ for r in results) == ['DepreciationRun', 'ValidationError']
+    assert DepreciationRun.objects.count() == 1 and balance(ACCUMULATED) == D('-986.30')

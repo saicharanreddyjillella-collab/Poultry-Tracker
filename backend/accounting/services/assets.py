@@ -81,15 +81,12 @@ def book_value(asset, upto=None):
     return asset.cost - depreciation_to(asset, upto)
 
 
-def _charge_through(asset, upto, fy_start_month):
-    """What the asset should be charged for the days from the start of its financial year (or when charging
-    began) through `upto`, less what was already charged earlier in that year. Not below zero; never past the
-    residual. Charges in the month of `upto` are not counted as 'already charged' — callers run a month once."""
-    fy_first, fy_last = fy_bounds(upto, fy_start_month)
+def _cumulative(asset, upto, fy_first, fy_last):
+    """What the asset's year comes to, at today's rate and method, for the days from the start of the year (or when
+    charging began) through `upto`. Not rounded past the paisa; not limited by the residual."""
     start = max(fy_first, asset.charge_from)
     if upto < start:
         return ZERO
-    month_first = upto.replace(day=1)
     earlier = live_lines(asset).filter(month__lt=start.replace(day=1))
     base = asset.cost - asset.opening_depreciation - (earlier.aggregate(t=Sum('amount'))['t'] or ZERO)
     if asset.method == FixedAsset.SL:
@@ -97,10 +94,20 @@ def _charge_through(asset, upto, fy_start_month):
     else:
         year = max(base, ZERO) * asset.rate / 100
     days = (upto - start).days + 1
-    target = money(year * days / ((fy_last - fy_first).days + 1))
-    so_far = live_lines(asset).filter(month__gte=fy_first, month__lt=month_first).aggregate(t=Sum('amount'))['t'] or ZERO
+    return money(year * days / ((fy_last - fy_first).days + 1))
+
+
+def _charge_through(asset, upto, fy_start_month):
+    """What to charge for the days of `upto`'s month through `upto`: the year's amount by `upto`, less the year's
+    amount by the end of the month before, both at the current rate and method. A change of rate or method
+    therefore applies from the first month not yet posted; months already posted are never re-worked. Never
+    below zero, and never past the residual."""
+    fy_first, fy_last = fy_bounds(upto, fy_start_month)
+    before = upto.replace(day=1) - datetime.timedelta(days=1)
+    earlier = _cumulative(asset, before, fy_first, fy_last) if before >= fy_first else ZERO
+    amount = _cumulative(asset, upto, fy_first, fy_last) - earlier
     room = book_value(asset) - asset.residual
-    return max(min(target - so_far, room), ZERO)
+    return max(min(amount, room), ZERO)
 
 
 # ───────────────────── adding an asset ─────────────────────
@@ -284,12 +291,15 @@ def preview(business, month):
 
 
 def run(business, month, user=None):
-    p = preview(business, month)
-    if p['blocked']:
-        raise ValidationError(p['blocked'])
     first, last = month_bounds(month)
     ledgers = ensure_ledgers()
     with transaction.atomic():
+        # Lock the business's assets, then work the month out: two requests arriving together take turns, and
+        # the second finds the month already posted and is refused instead of posting it twice.
+        list(FixedAsset.objects.select_for_update().filter(business=business).order_by('id'))
+        p = preview(business, month)
+        if p['blocked']:
+            raise ValidationError(p['blocked'])
         by_centre = {}
         for r in p['rows']:
             if r['amount'] > 0:
@@ -311,6 +321,13 @@ def run(business, month, user=None):
 
 def undo(depreciation_run, user=None):
     """Take a month's depreciation back. Only the latest month can be undone, so the months stay in order."""
+    with transaction.atomic():
+        list(FixedAsset.objects.select_for_update().filter(business=depreciation_run.business).order_by('id'))
+        depreciation_run.refresh_from_db()
+        return _undo(depreciation_run, user)
+
+
+def _undo(depreciation_run, user):
     v = depreciation_run.voucher
     if not v or v.is_reversed:
         raise ValidationError("This month's depreciation has already been undone.")
@@ -359,6 +376,13 @@ def sale_preview(asset, on, price):
 def sell_asset(asset, *, on, price, received_in=None, party=None, user=None):
     """Book the sale: cost and depreciation come off, money (or the buyer's account) goes on, the difference is
     gain or loss. `received_in` is a cash/bank ledger code, or `party` a customer who owes it."""
+    with transaction.atomic():
+        FixedAsset.objects.select_for_update().get(pk=asset.pk)       # one sale (or month run) at a time
+        return _sell(asset, on, price, received_in, party, user)
+
+
+def _sell(asset, on, price, received_in, party, user):
+    asset.refresh_from_db()
     p = sale_preview(asset, on, price)
     price = p['price']
     if price > 0 and not (received_in or party):
