@@ -17,11 +17,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from accounting import gst
 from accounting.models import Account
 from accounting.services.receivables import allocate
 from accounting.services import check_credit, open_items, post_voucher, reverse_voucher
 from accounting.services import businesses
-from accounting.services.businesses import fy_of
+from accounting.services.businesses import fy_of, get as get_business
 from inventory.models import StockMovement
 from inventory.services import record_movement, reverse_movements_for_voucher
 from inventory.services.valuation import qty_on_hand
@@ -81,9 +82,74 @@ def _build_lines(lines):
     return built, subtotal, discount
 
 
+# Called as fn(invoice, event) with event 'created' or 'cancelled', for an app or plug-in (an e-invoice or e-way bill
+# service) that wants to hear about a document. A hook may raise ValidationError on 'cancelled' to refuse the cancel.
+DOCUMENT_HOOKS = []
+
+
+def _tax_lines(*, side, business, party, date, built):
+    """Work out GST on lines already built. side='OUT' for a sale, 'IN' for a bill. A sale carries tax only once the
+    business is registered; a bill carries whatever the supplier charged, claimed if registered, else part of the cost.
+    Returns the facts of the document; each line gets hsn, gst_rate, exempt, cgst, sgst, igst, claimed."""
+    biz = get_business(business)
+    registered = gst.registered_on(biz, date)
+    intra = gst.is_intra(biz.state_code, party.state_code)
+    charged = side == 'IN' or registered
+    for ln in built:
+        item = ln.get('item')
+        exempt = ln['exempt'] if ln.get('exempt') is not None else bool(item and item.gst_exempt)
+        rate = ln.get('gst_rate')
+        rate = Decimal(str((item.gst_rate if item else 0) if rate in (None, '') else rate))
+        if rate not in [Decimal(r) for r in gst.RATES]:
+            raise ValidationError(f"GST rate must be one of {', '.join(str(r) for r in gst.RATES)}%.")
+        taxed = charged and not exempt
+        c, sg, ig = gst.split_tax(ln['amount'], rate, intra) if taxed else (Decimal('0'),) * 3
+        ln.update(hsn=ln.get('hsn') or (item.hsn if item else ''), gst_rate=rate if taxed else Decimal('0'),
+                  exempt=bool(exempt), cgst=c, sgst=sg, igst=ig, claimed=side == 'IN' and registered and (c + sg + ig) > 0)
+    return {'registered': registered, 'intra': intra, 'place': party.state_code or biz.state_code}
+
+
+def _unclaimed(ln):
+    """Tax on a bill line that is part of its cost (the business could not claim it)."""
+    return Decimal('0') if ln['claimed'] else ln['cgst'] + ln['sgst'] + ln['igst']
+
+
+def _document_money(built, subtotal, discount):
+    """(tax total, the total the party owes or is owed, round-off). A document that carries tax is rounded to the
+    whole rupee; one that doesn't is left exactly as it adds up."""
+    tax = sum((ln['cgst'] + ln['sgst'] + ln['igst'] for ln in built), Decimal('0'))
+    grand = subtotal - discount + tax
+    total, ro = gst.round_to_rupee(grand) if tax > 0 else (grand, Decimal('0'))
+    return tax, total, ro
+
+
+def _tax_voucher_lines(kind, built, ro):
+    """The extra voucher lines for tax and round-off. kind: SALE, BILL, CRN or DBN."""
+    if not any(ln['cgst'] + ln['sgst'] + ln['igst'] for ln in built) and not ro:
+        return []
+    ledgers = gst.ensure_ledgers()
+    out = []
+    for head in ('cgst', 'sgst', 'igst'):
+        if kind in ('SALE', 'CRN'):
+            amount = sum((ln[head] for ln in built), Decimal('0'))
+            if amount:
+                out.append({'account': ledgers[gst.OUTPUT[head]], 'credit' if kind == 'SALE' else 'debit': amount})
+        else:
+            amount = sum((ln[head] for ln in built if ln['claimed']), Decimal('0'))
+            if amount:
+                out.append({'account': ledgers[gst.INPUT[head]], 'debit' if kind == 'BILL' else 'credit': amount})
+    if ro:
+        # Our side: a sale's party line is a debit, so extra owed (ro > 0) is income; a bill's is a credit, so it is cost.
+        credit_side = kind in ('SALE', 'DBN') if ro > 0 else kind in ('BILL', 'CRN')
+        out.append({'account': ledgers[gst.ROUNDOFF], 'credit' if credit_side else 'debit': abs(ro)})
+    return out
+
+
 @transaction.atomic
 def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', note='',
-                   source_module='', source_ref='', narration='', allow_over_limit=False, check_limit=True):
+                   source_module='', source_ref='', narration='', allow_over_limit=False, check_limit=True, reverse_charge=False):
+    if reverse_charge:
+        raise ValidationError("Reverse charge isn't supported yet.")
     if kind not in ('SALE', 'BILL'):
         raise ValidationError("Kind is SALE or BILL.")
     businesses.require(business)
@@ -97,7 +163,8 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
     if not lines:
         raise ValidationError("An invoice needs at least one line.")
     built, subtotal, discount = _build_lines(lines)
-    total = subtotal - discount
+    facts = _tax_lines(side='OUT' if kind == 'SALE' else 'IN', business=business, party=party, date=date, built=built)
+    tax_total, total, round_off = _document_money(built, subtotal, discount)
     if kind == 'SALE' and check_limit:
         check_credit(party, total, allow_over=allow_over_limit)
 
@@ -105,13 +172,14 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
     by_account = {}                                     # one voucher line per account and cost centre
     for b in built:
         k = (b['account'], b.get('cost_centre'))
-        by_account[k] = by_account.get(k, Decimal('0')) + b['amount']
+        by_account[k] = by_account.get(k, Decimal('0')) + b['amount'] + (_unclaimed(b) if kind == 'BILL' else 0)
     ctrl = party.control_account
+    extra = _tax_voucher_lines(kind, built, round_off)
     if kind == 'SALE':
         vlines = [{'account': ctrl, 'party': party, 'debit': total}] + \
-                 [{'account': a, 'cost_centre': cc, 'credit': amt} for (a, cc), amt in by_account.items()]
+                 [{'account': a, 'cost_centre': cc, 'credit': amt} for (a, cc), amt in by_account.items()] + extra
     else:
-        vlines = [{'account': a, 'cost_centre': cc, 'debit': amt} for (a, cc), amt in by_account.items()] + \
+        vlines = [{'account': a, 'cost_centre': cc, 'debit': amt} for (a, cc), amt in by_account.items()] + extra + \
                  [{'account': ctrl, 'party': party, 'credit': total}]
     v = post_voucher(date=date, vtype='SALE' if kind == 'SALE' else 'PURCHASE',
                      narration=narration or f"{number} {party.name}", lines=vlines, business=business,
@@ -121,6 +189,10 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
         kind=kind, number=number, business=business, party=party, date=date,
         due_date=date + timedelta(days=days) if days is not None else None, ref_no=ref_no,
         subtotal=subtotal, discount=discount, total=total, note=note, voucher=v,
+        tax_total=tax_total, round_off=round_off, place_of_supply=facts['place'], intra_state=facts['intra'],
+        registered=facts['registered'],
+        supply=('TAX_INVOICE' if facts['registered'] and any(not b['exempt'] for b in built) else 'BILL_OF_SUPPLY')
+        if kind == 'SALE' else '',
         source_module=source_module, source_ref=source_ref, created_by=user)
     for b in built:
         item = b.get('item')
@@ -128,12 +200,16 @@ def create_invoice(*, kind, business, party, date, lines, user=None, ref_no='', 
         InvoiceLine.objects.create(
             invoice=inv, item=item, description=b.get('description') or item.name, qty=b['qty'], unit=unit,
             unit_label=b.get('unit_label') or (unit.symbol if unit else ''), rate=b['rate'],
-            discount=b['discount'], amount=b['amount'], account=b['account'], cost_centre=b.get('cost_centre'))
+            discount=b['discount'], amount=b['amount'], account=b['account'], cost_centre=b.get('cost_centre'),
+            hsn=b['hsn'], gst_rate=b['gst_rate'], exempt=b['exempt'], cgst=b['cgst'], sgst=b['sgst'], igst=b['igst'],
+            claimed=b['claimed'])
         if item and b.get('stock', True):
             record_movement(item=item, mtype='SALE_OUT' if kind == 'SALE' else 'PURCHASE_IN', qty=b['qty'],
                             unit=unit, date=date, business=business, voucher=v,
                             source_module=source_module or 'invoicing', source_ref=number,
-                            value=b['amount'] if kind == 'BILL' else None)
+                            value=(b['amount'] + _unclaimed(b)) if kind == 'BILL' else None)
+    for hook in DOCUMENT_HOOKS:
+        hook(inv, 'created')
     return inv
 
 
@@ -146,9 +222,35 @@ NOTES = {'CRN': {'against_kind': 'SALE', 'vtype': 'CREDIT_NOTE', 'side': 'receiv
 
 
 def _already_taken_back(line):
-    """(qty, amount) of this invoice line already taken back by live notes."""
-    rows = line.returns.filter(invoice__voucher__is_reversed=False)
-    return (sum((r.qty for r in rows), Decimal('0')), sum((r.amount for r in rows), Decimal('0')))
+    """(qty, amount, cgst, sgst, igst) of this invoice line already taken back by live notes."""
+    rows = list(line.returns.filter(invoice__voucher__is_reversed=False))
+    return tuple(sum((getattr(r, f) for r in rows), Decimal('0')) for f in ('qty', 'amount', 'cgst', 'sgst', 'igst'))
+
+
+def _note_tax(built, origins, side, business, party, date, against):
+    """GST on a note's lines. A line against an original line reverses that line's tax in proportion to the amount
+    taken back (the note that takes the last of it takes the remainder, so a full return reverses it exactly);
+    a free-standing line is taxed as a new one would be."""
+    free = [b for b, o in zip(built, origins) if o is None]
+    facts = _tax_lines(side=side, business=business, party=party, date=date, built=free) if free else {}
+    running = {}
+    for b, orig in zip(built, origins):
+        if orig is None:
+            continue
+        _, amt_back, *tax_back = running.get(orig.id) or _already_taken_back(orig)
+        shares = []
+        last = amt_back + b['amount'] >= orig.amount - gst.CENT
+        for field, before in zip(('cgst', 'sgst', 'igst'), tax_back):
+            whole = getattr(orig, field)
+            shares.append(max(whole - before, Decimal('0')) if last else
+                          min(gst.money(whole * b['amount'] / orig.amount), max(whole - before, Decimal('0'))))
+        b.update(hsn=orig.hsn, gst_rate=orig.gst_rate, exempt=orig.exempt, cgst=shares[0], sgst=shares[1], igst=shares[2],
+                 claimed=orig.claimed)
+        running[orig.id] = (Decimal('0'), amt_back + b['amount'], *(t + s_ for t, s_ in zip(tax_back, shares)))
+    inv = against
+    return {'registered': inv.registered if inv else facts.get('registered', False),
+            'intra': inv.intra_state if inv else facts.get('intra', True),
+            'place': inv.place_of_supply if inv else facts.get('place', '')}
 
 
 def _fill_from_original(against, ln):
@@ -230,36 +332,41 @@ def create_note(*, kind, date, lines, against=None, business=None, party=None, u
         asking[orig.id] = (q + b['qty'], a + b['amount'])
     for line_id, (q, a) in asking.items():
         orig = InvoiceLine.objects.get(id=line_id)
-        taken_q, taken_a = _already_taken_back(orig)
+        taken_q, taken_a, *_ = _already_taken_back(orig)
         if q + taken_q > orig.qty or a + taken_a > orig.amount + CENT:
             raise ValidationError(f"{orig.description}: only {orig.qty - taken_q:.3f} (₹{orig.amount - taken_a:,.2f}) is left to take back.")
-    total = subtotal - discount
+    facts = _note_tax(built, origins, 'OUT' if kind == 'CRN' else 'IN', business, party, date, against)
+    tax_total, total, round_off = _document_money(built, subtotal, discount)
 
     number = _next_number(business, kind, date)
     by_account = {}
     for b in built:
         k = (b['account'], b.get('cost_centre'))
-        by_account[k] = by_account.get(k, Decimal('0')) + b['amount']
+        by_account[k] = by_account.get(k, Decimal('0')) + b['amount'] + (_unclaimed(b) if kind == 'DBN' else 0)
     ctrl = party.control_account
+    extra = _tax_voucher_lines(kind, built, round_off)
     if kind == 'CRN':
-        vlines = [{'account': a, 'cost_centre': cc, 'debit': amt} for (a, cc), amt in by_account.items()] + \
+        vlines = [{'account': a, 'cost_centre': cc, 'debit': amt} for (a, cc), amt in by_account.items()] + extra + \
                  [{'account': ctrl, 'party': party, 'credit': total}]
     else:
         vlines = [{'account': ctrl, 'party': party, 'debit': total}] + \
-                 [{'account': a, 'cost_centre': cc, 'credit': amt} for (a, cc), amt in by_account.items()]
+                 [{'account': a, 'cost_centre': cc, 'credit': amt} for (a, cc), amt in by_account.items()] + extra
     v = post_voucher(date=date, vtype=spec['vtype'], narration=f"{number} {party.name}", lines=vlines,
                      business=business, source_module='invoicing.note', source_ref=number, user=user)
     inv = Invoice.objects.create(
         kind=kind, number=number, business=business, party=party, date=date, ref_no=ref_no, subtotal=subtotal,
         discount=discount, total=total, note=note, voucher=v, against=against, source_module='invoicing.note',
-        source_ref=number, created_by=user)
+        source_ref=number, created_by=user, tax_total=tax_total, round_off=round_off, registered=facts['registered'],
+        intra_state=facts['intra'], place_of_supply=facts['place'])
     for b, orig in zip(built, origins):
         item = b.get('item')
         unit = b.get('unit') or (item.base_unit if item else None)
         InvoiceLine.objects.create(
             invoice=inv, item=item, description=b.get('description') or item.name, qty=b['qty'], unit=unit,
             unit_label=b.get('unit_label') or (unit.symbol if unit else ''), rate=b['rate'], discount=b['discount'],
-            amount=b['amount'], account=b['account'], cost_centre=b.get('cost_centre'), against_line=orig)
+            amount=b['amount'], account=b['account'], cost_centre=b.get('cost_centre'), against_line=orig,
+            hsn=b['hsn'], gst_rate=b['gst_rate'], exempt=b['exempt'], cgst=b['cgst'], sgst=b['sgst'], igst=b['igst'],
+            claimed=b['claimed'])
         if item and b.get('stock', True):
             sm = record_movement(item=item, mtype=spec['movement'], qty=b['qty'], unit=unit, date=date,
                                  business=business, voucher=v, source_module='invoicing.note', source_ref=number)
@@ -297,6 +404,8 @@ def cancel_invoice(inv, user=None):
     hook). The number stays used, shown as cancelled."""
     if inv.cancelled:
         raise ValidationError(f"{inv.number} is already cancelled.")
+    for hook in DOCUMENT_HOOKS:
+        hook(inv, 'cancelled')
     live = [n.number for n in inv.notes.select_related('voucher') if not n.cancelled]
     if live:
         raise ValidationError(f"{inv.number} has {', '.join(live)} against it. Cancel that first.")

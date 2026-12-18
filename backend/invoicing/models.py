@@ -26,6 +26,7 @@ class InvoiceCounter(models.Model):
 
 
 class Invoice(models.Model):
+    SUPPLY = [('TAX_INVOICE', 'Tax invoice'), ('BILL_OF_SUPPLY', 'Bill of Supply')]
     KIND = [('SALE', 'Sales invoice'), ('BILL', 'Supplier bill'), ('CRN', 'Credit note'), ('DBN', 'Debit note')]
 
     kind = models.CharField(max_length=4, choices=KIND)
@@ -39,6 +40,15 @@ class Invoice(models.Model):
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     note = models.CharField(max_length=300, blank=True)
+    # GST (C9): worked out when the document is made and kept, so later changes to settings never rewrite it.
+    tax_total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    round_off = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('0'))
+    supply = models.CharField(max_length=14, blank=True, choices=SUPPLY)
+    place_of_supply = models.CharField(max_length=2, blank=True)
+    intra_state = models.BooleanField(default=True)
+    registered = models.BooleanField(default=False, help_text="Taxed as a registered business's document")
+    reverse_charge = models.BooleanField(default=False, help_text="Reserved: not supported yet")
+    e_docs = models.JSONField(default=dict, blank=True, help_text="Reserved: e-invoice IRN/QR, e-way bill number")
     voucher = models.OneToOneField(Voucher, on_delete=models.PROTECT, related_name='invoice')
     against = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='notes',
                                 help_text="A credit or debit note: the invoice or bill it reduces")
@@ -71,6 +81,13 @@ class InvoiceLine(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='+')
     cost_centre = models.ForeignKey(CostCentre, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    hsn = models.CharField(max_length=8, blank=True)
+    gst_rate = models.DecimalField(max_digits=4, decimal_places=1, default=Decimal('0'))
+    exempt = models.BooleanField(default=False)
+    cgst = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    sgst = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    igst = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
+    claimed = models.BooleanField(default=False, help_text="Purchases: the input tax was claimed (else it is part of the cost)")
     against_line = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='returns',
                                      help_text="On a note: the line of the invoice it takes back")
 

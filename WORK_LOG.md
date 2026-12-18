@@ -1680,3 +1680,23 @@ Built in the accounting core, for every business; Layer plugs in only through it
 - Tests: contra (5), notes core (11), flock report with a note, API roles with real tokens (4), browser test (2).
 - Review fixes: two notes made at the same moment can no longer take back the same goods (the invoice's lines are
   locked; test with two threads, fails without it); a free-standing note's party must belong to its business.
+
+
+## Step 6, part 2 — GST in the accounting core (B4, first half)  ✅ DONE (18 Dec 2026)
+- **GST, switched per business.** Items get an HSN code, a GST rate and an "exempt" tick; parties get a state (taken from
+  their GSTIN, which is now checked); the business has "GST applies from" a date. Nothing changes for today's three
+  businesses: they are not registered, so their sales charge no tax and now print as **Bill of Supply**.
+- **Not registered:** GST on a supplier bill is added to the cost (of the expense and of the stock, so average cost
+  includes it) and is listed on the new **GST** page, "GST paid on purchases", by month, supplier and rate.
+- **Registered:** sales charge CGST + SGST (same state) or IGST (other state); bills claim input tax; ledgers for each
+  head are made on first use; documents are rounded to the rupee with the difference in a Round-off ledger. Credit and
+  debit notes take back tax in proportion, and a full return takes back exactly all of it. Cancelling reverses it all.
+- Hooks left for e-invoice, e-way bill and reverse charge (reverse charge is refused for now). Chicken Center posts its
+  own vouchers and is not taxed yet.
+- GSTR-1, GSTR-3B and the month-end set-off are next (B4 part 2).
+- Migrations: accounting 0015, inventory 0006, invoicing 0005 (columns with defaults) and 0006 (old sales marked Bill of
+  Supply; test steps the database back and forward).
+- Tests: 19 new (GSTIN check, exact splits, rounding, switch date, notes, cancel, hooks, API, migration) + 2 browser tests.
+  Full suite unchanged.
+- Found while testing: a reused test database that an earlier test had flushed made unrelated tests fail; always run with
+  a fresh test database (`scripts/test-backend.sh` does).

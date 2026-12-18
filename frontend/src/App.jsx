@@ -50,6 +50,7 @@ import InvoiceView from './pages/InvoiceView';
 import LayerDayClose from './pages/LayerDayClose';
 import LayerOverheads from './pages/LayerOverheads';
 import FixedAssets from './pages/FixedAssets';
+import GstReports from './pages/GstReports';
 import MoveMoney from './pages/MoveMoney';
 import useLayerRules from './utils/useLayerRules';
 import ChickenNewEntry from './pages/ChickenNewEntry';
@@ -166,6 +167,7 @@ function ChickenShell({ children }) {
       { to: '/chicken/ledgers', label: 'Ledgers', icon: 'ledger' },
       { to: '/chicken/accounts', label: 'Chart of accounts', icon: 'ledger' },
       { to: '/chicken/assets', label: 'Fixed assets', icon: 'ledger' },
+      { to: '/chicken/gst', label: 'GST', icon: 'reports' },
       { to: '/chicken/outstanding', label: 'Outstanding', icon: 'sale' },
       { to: '/chicken/pending-bills', label: 'Receivables', icon: 'sale' },
       { to: '/chicken/daybook', label: 'Daybook', icon: 'ledger' },
@@ -202,6 +204,7 @@ function LayerShell({ children }) {
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
       ...(isAdmin ? [                                   // owner only
         { to: '/layer/accounts', label: 'Chart of accounts', icon: 'ledger' },
+        { to: '/layer/gst', label: 'GST', icon: 'reports' },
         ...(rules?.layer_fixed_assets ? [{ to: '/layer/assets', label: 'Fixed assets', icon: 'ledger' }] : []),
         ...(rules?.layer_overhead_rules ? [{ to: '/layer/overheads', label: 'Share overheads', icon: 'ledger' }] : []),
         { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
@@ -288,6 +291,7 @@ function AppRoutes() {
           <Route path="/chicken/ledgers" element={<AdminRoute><ChickenLedgers /></AdminRoute>} />
           <Route path="/chicken/accounts" element={<AdminRoute><ChartOfAccounts business="chicken_center" /></AdminRoute>} />
           <Route path="/chicken/assets" element={<AdminRoute><FixedAssets business="chicken_center" /></AdminRoute>} />
+          <Route path="/chicken/gst" element={<AdminRoute><GstReports business="chicken_center" /></AdminRoute>} />
           <Route path="/chicken/daybook" element={<AdminRoute><ChickenDaybook /></AdminRoute>} />
           <Route path="/chicken/sales-summary" element={<AdminRoute><ChickenSalesSummary /></AdminRoute>} />
 
@@ -310,6 +314,7 @@ function AppRoutes() {
           <Route path="/layer/invoices/:id" element={<LayerRoute><InvoiceView /></LayerRoute>} />
           <Route path="/layer/move-money" element={<LayerRoute><MoveMoney business="layer" /></LayerRoute>} />
           <Route path="/layer/assets" element={<LayerRoute ownerOnly><FixedAssets business="layer" /></LayerRoute>} />
+          <Route path="/layer/gst" element={<LayerRoute ownerOnly><GstReports business="layer" /></LayerRoute>} />
           <Route path="/layer/overheads" element={<LayerRoute ownerOnly><LayerOverheads /></LayerRoute>} />
           <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
         </Routes>

@@ -1,6 +1,8 @@
 from django.core.exceptions import ValidationError
 from rest_framework import viewsets
-from rest_framework.decorators import action
+from datetime import date
+
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -10,6 +12,7 @@ from accounting.params import business_param
 from core.app_access import is_owner
 from inventory.models import Item, Unit
 
+from .gst_reports import purchases_gst
 from .models import Invoice
 from .serializers import InvoiceSerializer
 from .services import cancel_invoice, create_invoice, create_note, invoice_text, paid_status
@@ -120,3 +123,14 @@ class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
             return _err(e)
         inv.voucher.refresh_from_db()
         return Response(InvoiceSerializer(inv).data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def gst_purchases_view(request):
+    """GST paid on purchases: ?business=&from=&to=."""
+    biz = business_param(request)
+    if not biz:
+        return Response({'detail': 'business is needed.'}, status=400)
+    df, dt = request.query_params.get('from'), request.query_params.get('to')
+    return Response(purchases_gst(biz, date.fromisoformat(df) if df else None, date.fromisoformat(dt) if dt else None))

@@ -12,7 +12,7 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
     class Meta:
         model = InvoiceLine
         fields = ['id', 'item', 'description', 'qty', 'unit', 'unit_label', 'rate', 'discount', 'amount', 'account_code',
-                  'cost_centre', 'cost_centre_name', 'against_line']
+                  'cost_centre', 'cost_centre_name', 'against_line', 'hsn', 'gst_rate', 'exempt', 'cgst', 'sgst', 'igst', 'claimed']
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
@@ -33,7 +33,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
         fields = ['id', 'kind', 'number', 'business', 'party', 'party_name', 'party_phone', 'party_address',
                   'party_gst', 'business_info', 'date', 'due_date', 'ref_no', 'subtotal', 'discount', 'total', 'note',
                   'voucher', 'source_module', 'cancelled', 'whatsapp_status', 'lines', 'due', 'status', 'created_at',
-                  'against', 'against_number', 'credited']
+                  'against', 'against_number', 'credited', 'tax_total', 'round_off', 'supply', 'place_of_supply',
+                  'intra_state', 'registered', 'reverse_charge']
 
     def get_business_info(self, obj):
         """The letterhead: who the invoice is from (or the bill is to), as set in the business's settings."""

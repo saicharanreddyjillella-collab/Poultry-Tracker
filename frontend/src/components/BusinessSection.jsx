@@ -82,6 +82,7 @@ function BusinessForm({ initial, title }) {
             <option value="PERPETUAL">Stock is booked as it moves</option>
           </select>
         </div>
+        {form.gst_registered && <p className="muted small">GST applies to documents dated from {saved.gst_registered_from || 'the day you save this'}.</p>}
         <label className="check-inline">
           <input type="checkbox" checked={form.gst_registered} onChange={e => set('gst_registered', e.target.checked)} />
           Registered for GST

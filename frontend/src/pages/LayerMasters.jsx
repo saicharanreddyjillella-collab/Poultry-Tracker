@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { todayISO } from '../utils/dates';
 
 const BIZ = { business: 'layer' };
-const blankParty = () => ({ name: '', phone: '', email: '', address: '', state: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO(), credit_limit: '', credit_days: '' });
+const blankParty = () => ({ name: '', phone: '', email: '', address: '', state: '', state_code: '', gst_number: '', pan: '', party_type: 'BOTH', opening_balance: '', opening_as_of: todayISO(), credit_limit: '', credit_days: '' });
 const CASH_ACCS = [['CASH', 'Cash'], ['BANK', 'Bank'], ['UPI', 'UPI']];
 
 export default function LayerMasters() {
@@ -23,7 +23,7 @@ export default function LayerMasters() {
   const [parties, setParties] = useState([]);
   const [showItem, setShowItem] = useState(false);
   const [showParty, setShowParty] = useState(false);
-  const [itemForm, setItemForm] = useState({ name: '', base_unit: '', stock_group: '' });
+  const [itemForm, setItemForm] = useState({ name: '', base_unit: '', stock_group: '', hsn: '', gst_rate: '0', gst_exempt: false });
   const [partyForm, setPartyForm] = useState(blankParty);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -40,14 +40,14 @@ export default function LayerMasters() {
   const submitItem = async (e) => {
     e.preventDefault(); setError('');
     try {
-      const payload = { name: itemForm.name, base_unit: itemForm.base_unit, stock_group: itemForm.stock_group || undefined, business: 'layer' };
+      const payload = { name: itemForm.name, base_unit: itemForm.base_unit, stock_group: itemForm.stock_group || undefined, business: 'layer', hsn: itemForm.hsn, gst_rate: itemForm.gst_rate, gst_exempt: itemForm.gst_exempt };
       if (editItemId) await inventoryAPI.updateItem(editItemId, payload);
       else await inventoryAPI.createItem(payload);
-      setShowItem(false); setEditItemId(null); setItemForm({ name: '', base_unit: '', stock_group: '' }); load();
+      setShowItem(false); setEditItemId(null); setItemForm({ name: '', base_unit: '', stock_group: '', hsn: '', gst_rate: '0', gst_exempt: false }); load();
     } catch (err) { setError(getErrorMessage(err)); }
   };
 
-  const editItem = (it) => { setEditItemId(it.id); setItemForm({ name: it.name, base_unit: it.base_unit, stock_group: it.stock_group || '' }); setShowItem(true); setError(''); };
+  const editItem = (it) => { setEditItemId(it.id); setItemForm({ name: it.name, base_unit: it.base_unit, stock_group: it.stock_group || '', hsn: it.hsn || '', gst_rate: String(Number(it.gst_rate || 0)), gst_exempt: !!it.gst_exempt }); setShowItem(true); setError(''); };
 
   const submitGroup = async (e) => {
     e.preventDefault(); setError('');
@@ -78,7 +78,7 @@ export default function LayerMasters() {
     } catch (err) { setError(getErrorMessage(err)); }
   };
 
-  const editParty = (p) => { setEditPartyId(p.id); setPartyForm({ name: p.name, phone: p.phone || '', email: p.email || '', address: p.address || '', state: p.state || '', gst_number: p.gst_number || '', pan: p.pan || '', party_type: p.party_type, opening_balance: '', opening_as_of: todayISO(), credit_limit: p.credit_limit ?? '', credit_days: p.credit_days ?? '' }); setShowParty(true); setError(''); };
+  const editParty = (p) => { setEditPartyId(p.id); setPartyForm({ name: p.name, phone: p.phone || '', email: p.email || '', address: p.address || '', state: p.state || '', state_code: p.state_code || '', gst_number: p.gst_number || '', pan: p.pan || '', party_type: p.party_type, opening_balance: '', opening_as_of: todayISO(), credit_limit: p.credit_limit ?? '', credit_days: p.credit_days ?? '' }); setShowParty(true); setError(''); };
 
   const submitOpening = async (e) => {
     e.preventDefault(); setError(''); setOk('');
@@ -144,7 +144,7 @@ export default function LayerMasters() {
 
       {tab === 'Stock Items' && (
         <>
-          <button className="btn btn-primary" onClick={() => { setEditItemId(null); setItemForm({ name: "", base_unit: "", stock_group: "" }); setShowItem(!showItem); }} style={{ marginBottom: '1rem' }}>+ Stock Item</button>
+          <button className="btn btn-primary" onClick={() => { setEditItemId(null); setItemForm({ name: "", base_unit: "", stock_group: "", hsn: "", gst_rate: "0", gst_exempt: false }); setShowItem(!showItem); }} style={{ marginBottom: '1rem' }}>+ Stock Item</button>
           {showItem && (
             <form onSubmit={submitItem} className="form-card" style={{ maxWidth: 520, marginBottom: '1.5rem' }}>
               <h3>{editItemId ? "Edit Stock Item" : "Add Stock Item"}</h3>
@@ -165,6 +165,14 @@ export default function LayerMasters() {
                   </select>
                 </div>
               </div>
+              <div className="form-row">
+                <div className="form-group"><label htmlFor="item-hsn">HSN code</label>
+                  <input id="item-hsn" maxLength={8} value={itemForm.hsn} onChange={e => setItemForm({ ...itemForm, hsn: e.target.value })} /></div>
+                <div className="form-group"><label htmlFor="item-gst">GST rate</label>
+                  <select id="item-gst" value={itemForm.gst_rate} onChange={e => setItemForm({ ...itemForm, gst_rate: e.target.value })}>
+                    {['0', '5', '12', '18', '28'].map(r => <option key={r} value={r}>{r}%</option>)}</select></div>
+              </div>
+              <label className="check-inline"><input type="checkbox" checked={itemForm.gst_exempt} onChange={e => setItemForm({ ...itemForm, gst_exempt: e.target.checked })} /> Exempt from GST (nil-rated)</label>
               <div className="form-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowItem(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">{editItemId ? "Save Changes" : "Save Stock Item"}</button>
@@ -243,7 +251,8 @@ export default function LayerMasters() {
               <div className="form-group"><label>Address</label><input value={partyForm.address} onChange={e => setPartyForm({ ...partyForm, address: e.target.value })} /></div>
               <div className="form-row">
                 <div className="form-group"><label>State</label><input value={partyForm.state} onChange={e => setPartyForm({ ...partyForm, state: e.target.value })} /></div>
-                <div className="form-group"><label>GST No.</label><input value={partyForm.gst_number} onChange={e => setPartyForm({ ...partyForm, gst_number: e.target.value })} /></div>
+                <div className="form-group"><label>GST No.</label><input value={partyForm.gst_number} maxLength={15} onChange={e => setPartyForm({ ...partyForm, gst_number: e.target.value.toUpperCase() })} /></div>
+                <div className="form-group"><label>State code (if no GST No.)</label><input value={partyForm.state_code} maxLength={2} placeholder="e.g. 36" onChange={e => setPartyForm({ ...partyForm, state_code: e.target.value })} /></div>
                 <div className="form-group"><label>PAN</label><input value={partyForm.pan} onChange={e => setPartyForm({ ...partyForm, pan: e.target.value })} /></div>
               </div>
               {isAdmin && (
