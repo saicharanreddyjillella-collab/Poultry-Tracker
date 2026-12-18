@@ -13,6 +13,7 @@ inventory — passing the voucher to link them.
 from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
+from .. import registry
 from ..models import Account, Voucher, Entry, BookLock
 from .businesses import require
 
@@ -34,7 +35,7 @@ def _check_not_locked(business, vdate):
 
 
 @transaction.atomic
-def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
+def post_voucher(*, date, vtype, narration, lines, business=None,
                  source_module='', source_ref='', user=None, memo=False):
     """
     Post a balanced voucher.
@@ -52,6 +53,7 @@ def post_voucher(*, date, vtype, narration, lines, business='chicken_center',
     if not lines and not memo:
         raise ValidationError("A voucher needs at least one line.")
 
+    business = business or registry.DEFAULT_BUSINESS         # callers that name none are in the app's default business
     require(business)
     _check_not_locked(business, date)
 

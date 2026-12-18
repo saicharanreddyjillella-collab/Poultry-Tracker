@@ -21,9 +21,9 @@ class Account(models.Model):
     # groups suppliers). Party balances roll up into these.
     is_party_control = models.BooleanField(default=False)
     # Where an expense sits in the P&L (Revenue − Cost of goods sold = Gross profit; − Operating
-    # expenses = Net profit). FLOCK: a charge of stock used to a flock against its offset — the pair
-    # nets to nothing for the business and only shows in profit per flock (cost centres).
-    PNL_GROUP = [('COGS', 'Cost of goods sold'), ('OPEX', 'Operating expense'), ('FLOCK', 'Charged to flocks')]
+    # expenses = Net profit). NETS: a charge posted against an offsetting entry — the pair nets to nothing
+    # for the business and only shows in profit per cost centre.
+    PNL_GROUP = [('COGS', 'Cost of goods sold'), ('OPEX', 'Operating expense'), ('NETS', 'Nets to nothing')]
     pnl_group = models.CharField(max_length=5, choices=PNL_GROUP, default='OPEX')
     business = models.CharField(max_length=20, validators=[known_business], default='common')
     # Where the ledger sits in the chart of accounts (B2). `type` and `pnl_group` above are worked out from

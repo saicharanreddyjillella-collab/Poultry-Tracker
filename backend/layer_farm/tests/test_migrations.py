@@ -85,6 +85,6 @@ def test_old_layer_records_carry_into_the_books():
     assert used(med) == {'MEDUSED'}
     from accounting.models import Account as Acc
     other = Acc.objects.get(code='OTHERUSED')
-    assert (other.type, other.business, other.pnl_group) == ('EXPENSE', 'layer', 'FLOCK')
+    assert (other.type, other.business, other.pnl_group) == ('EXPENSE', 'layer', 'NETS')
     o = open_items(P.objects.get(name='Trader'))
     assert [(b['voucher_id'], b['due']) for b in o['bills']] == [(s1.id, Decimal('1000'))]   # matching kept

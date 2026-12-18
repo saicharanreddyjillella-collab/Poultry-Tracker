@@ -99,7 +99,7 @@ class AccountGroupSerializer(serializers.ModelSerializer):
                 if parent is None:
                     raise DjangoValidationError("A group needs a group to sit under.")
                 if parent.nets_to_zero:
-                    raise DjangoValidationError("Nothing can be put in 'Charged to flocks'.")
+                    raise DjangoValidationError(f"Nothing can be put in '{parent.name}'.")
                 if parent.business and business and parent.business != business:
                     raise DjangoValidationError(f"{parent.name} belongs to another business.")
             elif parent != inst.parent:
@@ -153,7 +153,7 @@ class AccountSerializer(serializers.ModelSerializer):
             probe.group = data['group']
             probe.type = chart.derive(data['group'])[0]
             if data['group'].nets_to_zero:
-                raise serializers.ValidationError({'group': "New ledgers can't go in 'Charged to flocks'."})
+                raise serializers.ValidationError({'group': f"New ledgers can't go in '{data['group'].name}'."})
             try:
                 chart.check_ledger_move(probe, data['group'], True)
             except DjangoValidationError as e:
@@ -171,7 +171,7 @@ class AccountSerializer(serializers.ModelSerializer):
     def get_balance(self, obj):
         # The chart of accounts is shared, but a balance is one business's money: use the business
         # asked for (?business=). With none named only the owner gets the all-business total;
-        # anyone else gets null so a Layer manager can't read Feeds or Chicken totals.
+        # anyone else gets null so a manager of one business can't read another's totals.
         request = self.context.get('request')
         if request is None:                      # internal use, no caller to protect
             return obj.balance()

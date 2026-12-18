@@ -132,8 +132,8 @@ def pnl_detailed(date_from, date_to, business=None):
       = Net profit
 
     Stock is valued at average cost (businesses that book purchases as expenses, see
-    the business's stock method). Charges of stock to flocks (pnl_group FLOCK) net to nothing for the business
-    and are left out here; they show in profit per flock. The older keys (income_lines,
+    the business's stock method). Charges that net to nothing for the business (pnl_group NETS) are left out
+    here; they show in profit per cost centre. The older keys (income_lines,
     expense_lines, income, expense, profit) are kept for existing screens and exports."""
     qs = Entry.objects.filter(account__type__in=('INCOME', 'EXPENSE'),
                               voucher__date__gte=date_from, voucher__date__lte=date_to)
@@ -158,9 +158,9 @@ def pnl_detailed(date_from, date_to, business=None):
     purchase_lines = by_acc.get('COGS', [])
     opex_lines = by_acc.get('OPEX', [])
     other_income_lines = by_acc.get('OTHERINC', [])
-    flock_net = sum((x['amount'] for x in by_acc.get('FLOCK', [])), Decimal('0'))
-    if flock_net:                                   # should never happen: each charge has its offset
-        opex_lines.append({'code': 'FLOCKCHARGES', 'name': 'Flock charges not offset', 'amount': flock_net})
+    netted = sum((x['amount'] for x in by_acc.get('NETS', [])), Decimal('0'))
+    if netted:                                      # should never happen: each charge has its offset
+        opex_lines.append({'code': 'NOTOFFSET', 'name': 'Charges not offset', 'amount': netted})
 
     opening, closing = _stock_change(business, _as_date(date_from), _as_date(date_to))
     revenue = sum((x['amount'] for x in revenue_lines), Decimal('0'))
@@ -310,8 +310,8 @@ def balance_sheet(upto=None, business=None):
 
 
 def cost_centre_report(business, date_from=None, date_to=None):
-    """Profit per cost centre (C12): revenue less costs tagged to it (a flock: its egg sales less
-    chicks, feed and medicine it used, and its share of expenses). A centre's figures include its
+    """Profit per cost centre (C12): revenue less costs tagged to it (its sales less what it
+    used and its share of expenses). A centre's figures include its
     children's. What isn't tagged — shared costs, stock bought but not yet used, stock differences —
     is one 'shared' row; all rows add up to the P&L's net profit.
 
@@ -352,7 +352,7 @@ def cost_centre_report(business, date_from=None, date_to=None):
                          'source_module': c.source_module, 'source_ref': c.source_ref,
                          'income': inc, 'cost': cost, 'profit': inc - cost})
     inc, cost = sums.get(None, [Decimal('0'), Decimal('0')])
-    # Stock bought but not yet charged to a flock sits in stock, not in anyone's cost: take the
+    # Stock bought but not yet charged to a cost centre sits in stock, not in anyone's cost: take the
     # period's stock change off the shared row so all rows add up to the P&L's net profit.
     # Whenever a start date is given, opening stock is what was on hand the day before it and closing
     # is at the end date (today if none); with no start the period begins at the first entry, opening 0.

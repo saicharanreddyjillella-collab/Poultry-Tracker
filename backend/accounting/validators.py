@@ -1,12 +1,12 @@
 from django.core.exceptions import ValidationError
 
-from .business_defaults import CODES
+from . import registry
 
 
 def known_business(code):
-    """Refuse a business code that isn't in the Business table. The four built-in ones always pass
-    (their settings fall back to the old defaults if a row is ever missing)."""
-    if code in CODES:
+    """Refuse a business code that isn't in the Business table. The built-in ones (registered by the apps)
+    always pass; their settings fall back to the defaults if a row is ever missing."""
+    if code in registry.BUSINESS_CODES:
         return
     from .models import Business
     if not Business.objects.filter(code=code).exists():

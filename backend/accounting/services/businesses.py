@@ -2,7 +2,7 @@
 rows, and a remembered copy would go stale on the other server process after the owner edits it."""
 from django.core.exceptions import ValidationError
 
-from ..business_defaults import CODES, defaults
+from .. import registry
 from ..models import Business
 from ..validators import known_business
 
@@ -21,13 +21,13 @@ def require(code):
 
 def get(code):
     """The business's settings row (an unsaved one with the old defaults if the row is missing)."""
-    return Business.objects.filter(code=code).first() or Business(code=code, **defaults(code))
+    return Business.objects.filter(code=code).first() or Business(code=code, **registry.business_defaults(code))
 
 
 def all_businesses():
     rows = {b.code: b for b in Business.objects.all()}
-    for code in CODES:
-        rows.setdefault(code, Business(code=code, **defaults(code)))
+    for code in registry.BUSINESS_CODES:
+        rows.setdefault(code, Business(code=code, **registry.business_defaults(code)))
     return [rows[c] for c in sorted(rows)]
 
 

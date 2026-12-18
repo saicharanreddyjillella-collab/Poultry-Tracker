@@ -11,7 +11,7 @@ from django.db.migrations.executor import MigrationExecutor
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounting.management.commands.seed_accounts import DEFAULT_ACCOUNTS, pnl_group
+from accounting import registry
 from accounting.models import Account, AccountGroup, Party
 from accounting.services import balance_sheet, post_voucher, profit_and_loss, trial_balance
 from core.models import AppRole, AuditLog, UserProfile
@@ -73,11 +73,11 @@ def test_tally_tree_is_seeded(books):
 
 
 def test_every_builtin_ledger_keeps_its_type_and_pnl_group(books):
-    for code, _name, atype, _ctrl, _biz in DEFAULT_ACCOUNTS:
+    for code, _name, atype, _ctrl, _biz in registry.ACCOUNTS:
         a = Account.objects.get(code=code)
         assert a.group_id, code
         assert (a.type, a.pnl_group if atype == 'EXPENSE' else 'OPEX') == (
-            atype, pnl_group(code) if atype == 'EXPENSE' else 'OPEX'), code
+            atype, registry.pnl_group(code) if atype == 'EXPENSE' else 'OPEX'), code
     placed = {c: Account.objects.get(code=c).group.code for c in (
         'CASH', 'BANK', 'UPI', 'FINSTOCK', 'DEBTORS', 'FARMERPAY', 'EGGSALES', 'CHICKPUR', 'FEEDUSED',
         'LABOUR', 'MILLING', 'CAPITAL')}
@@ -98,7 +98,7 @@ def test_type_and_pnl_group_follow_the_group(books):
     assert make('A6', 'indirect_inc', type='ASSET').type == 'INCOME'
     # no group given: filed from what the ledger already says it is
     assert make('B1', type='EXPENSE', pnl_group='COGS').group.code == 'purchases'
-    assert make('B2', type='EXPENSE', pnl_group='FLOCK').group.code == 'flock_charges'
+    assert make('B2', type='EXPENSE', pnl_group='NETS').group.code == 'flock_charges'
     assert make('B3', type='EXPENSE').group.code == 'indirect_exp'
     assert make('B4', type='INCOME').group.code == 'sales'
     assert make('B5', type='EQUITY').group.code == 'capital'
@@ -128,7 +128,7 @@ def test_filing_ledgers_changes_no_figure():
         ('TRANSPORT', 'EXPENSE', 'COGS'),      # the owner had made this one a cost of goods: keep it so
         ('GRANTS', 'INCOME', 'OPEX'), ('PETTY', 'ASSET', 'OPEX'), ('LOANX', 'LIABILITY', 'OPEX')]
     acc = {c: A.objects.create(code=c, name=c, type=t, pnl_group=p, business='layer') for c, t, p in spec}
-    before = {c: (t, p) for c, t, p in spec}
+    before = {c: (t, 'NETS' if p == 'FLOCK' else p) for c, t, p in spec}      # the old value is renamed on the way
 
     def v(lines):
         voucher = V.objects.create(date=TODAY, type='JOURNAL', narration='t', business='layer')

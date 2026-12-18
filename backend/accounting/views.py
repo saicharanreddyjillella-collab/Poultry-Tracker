@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from datetime import date
 
+from . import registry
 from .models import Account, AccountGroup, Business, CostCentre, Party, ReportLine, ReportLineAssignment, Voucher
 from .params import business_param, checked_business
 from .serializers import (AccountGroupSerializer, AccountSerializer, BusinessSerializer, CostCentreSerializer, PartySerializer,
@@ -190,8 +191,8 @@ class PartyViewSet(viewsets.ModelViewSet):
 
 
 class CostCentreViewSet(viewsets.ModelViewSet):
-    """Cost centres (C12) — ?business=. Apps make their own (a Layer flock is one); others are
-    added by hand (a vehicle, a shed). Only the owner adds or changes them."""
+    """Cost centres (C12) — ?business=. Apps make their own for their records; others are added by
+    hand (a vehicle, a store). Only the owner adds or changes them."""
     queryset = CostCentre.objects.all()
     serializer_class = CostCentreSerializer
     permission_classes = [IsAuthenticated]
@@ -373,7 +374,7 @@ def book_lock(request):
     """GET: current lock date for a business (?business=). POST (admin only):
     set closed_through to lock, or null/empty to re-open. Logged."""
     from .models import BookLock
-    biz = checked_business(request.query_params.get('business') or request.data.get('business')) or 'chicken_center'
+    biz = checked_business(request.query_params.get('business') or request.data.get('business')) or registry.DEFAULT_BUSINESS
 
     if request.method == 'GET':
         return Response({'business': biz, 'closed_through': BookLock.closed_date_for(biz)})

@@ -80,11 +80,12 @@ The core knows nothing about an app's business. An app hands it what only the ap
 | The core needs | Registry | Filled by |
 |---|---|---|
 | Closing stock value | `ledger.STOCK_VALUER` | inventory |
+| The built-in businesses, ledgers, groups and the default business | `registry.register_chart(...)` | `core/chart_defaults.py` (in every build, so a fresh install gets the same chart whatever apps it carries) |
 | Production figures for a cost-centre statement | `statement.register(business, Provider())` | layer_farm (`flock_report.LayerProvider`) |
 | A month-end sharing switch, and what to share by | `allocation.register(...)`, `allocation.register_base(...)` | layer_farm (`services/overheads.register`) |
 | Undoing an app's records when an invoice is cancelled | `invoicing.services.CANCEL_HOOKS` | layer_farm |
 
-`accounting/tests/test_boundary.py` fails if the core starts mentioning an app's business or importing an app.
+`accounting/tests/test_boundary.py` fails if the core mentions an app's business (flock, egg, layer, chicken…) or imports an app. Old migrations keep frozen copies of the data they used (`accounting/migrations/_chart_*.py`).
 
 ## API map
 

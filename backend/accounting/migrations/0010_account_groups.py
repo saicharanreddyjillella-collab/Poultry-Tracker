@@ -4,7 +4,7 @@ import accounting.validators
 import django.db.models.deletion
 from django.db import migrations, models
 
-from accounting.group_defaults import create_groups, group_for
+from ._chart_0010 import create_groups, group_for
 
 
 def file_ledgers(apps, schema_editor):
