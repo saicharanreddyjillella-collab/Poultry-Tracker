@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from . import views
+from . import asset_views, views
 
 router = DefaultRouter()
 router.register('businesses', views.BusinessViewSet)
@@ -23,5 +23,15 @@ urlpatterns = [
     path('reports/outstanding/', views.outstanding_view),
     path('reports/ageing/', views.ageing_view),
     path('reports/cost-centres/', views.cost_centre_view),
+    path('fixed-assets/', asset_views.fixed_assets),
+    path('fixed-assets/options/', asset_views.options),
+    path('fixed-assets/<int:asset_id>/', asset_views.fixed_asset),
+    path('fixed-assets/<int:asset_id>/sell-preview/', asset_views.sell_preview),
+    path('fixed-assets/<int:asset_id>/sell/', asset_views.sell),
+    path('fixed-assets/<int:asset_id>/undo-sale/', asset_views.undo_sale),
+    path('depreciation/preview/', asset_views.depreciation_preview),
+    path('depreciation/run/', asset_views.depreciation_run),
+    path('depreciation/runs/', asset_views.depreciation_runs),
+    path('depreciation/runs/<int:run_id>/undo/', asset_views.depreciation_undo),
     path('book-lock/', views.book_lock),
 ]

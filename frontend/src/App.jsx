@@ -23,6 +23,7 @@ import LayerStock from './pages/LayerStock';
 import InvoiceView from './pages/InvoiceView';
 import LayerDayClose from './pages/LayerDayClose';
 import LayerOverheads from './pages/LayerOverheads';
+import FixedAssets from './pages/FixedAssets';
 import useLayerRules from './utils/useLayerRules';
 import './App.css';
 import './styles/print.css';
@@ -87,6 +88,7 @@ function LayerShell({ children }) {
       { to: '/layer/reports', label: 'Reports', icon: 'reports' },
       ...(isAdmin ? [                                   // owner only
         { to: '/layer/accounts', label: 'Chart of accounts', icon: 'ledger' },
+        ...(rules?.layer_fixed_assets ? [{ to: '/layer/assets', label: 'Fixed assets', icon: 'ledger' }] : []),
         ...(rules?.layer_overhead_rules ? [{ to: '/layer/overheads', label: 'Share overheads', icon: 'ledger' }] : []),
         { to: '/layer/day-close', label: 'Day Close', icon: 'entry' },
         { to: '/layer/activity', label: 'Activity', icon: 'reports' },
@@ -136,6 +138,7 @@ function AppRoutes() {
           <Route path="/layer/invoices" element={<LayerRoute><LayerInvoices /></LayerRoute>} />
           <Route path="/layer/stock" element={<LayerRoute><LayerStock /></LayerRoute>} />
           <Route path="/layer/invoices/:id" element={<LayerRoute><InvoiceView /></LayerRoute>} />
+          <Route path="/layer/assets" element={<LayerRoute ownerOnly><FixedAssets business="layer" /></LayerRoute>} />
           <Route path="/layer/overheads" element={<LayerRoute ownerOnly><LayerOverheads /></LayerRoute>} />
           <Route path="/layer/day-close" element={<LayerRoute ownerOnly><LayerDayClose /></LayerRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -45,6 +45,7 @@ modules in it are listed below.
 | Vouchers | `accounting/services/posting.py` | `post_voucher` is the one way money enters the books: balanced, atomic, book-lock checked. Corrections reverse (`reverse_voucher`), never edit. `memo=True` for stock-only events. |
 | Reports | `accounting/services/ledger.py` | party and account ledgers, trial balance, P&L (revenue − cost of goods sold − operating expenses), balance sheet, cash book, profit per cost centre |
 | Receivables / payables | `accounting/services/receivables.py` | open bills per party, part payments set against picked bills (`BillAllocation`) or the oldest first, ageing, credit limits, WhatsApp statements |
+| Fixed assets | `accounting/services/assets.py` | register, monthly depreciation (WDV or straight line), sale gain or loss; untagged depreciation is shared by the ordinary allocation rules |
 | Cost centres | `accounting/models/costcentre.py` | any voucher line can carry one (a Layer flock is one); profit per centre |
 | Invoices | `invoicing/` | `create_invoice` posts money and stock together, numbers per business and financial year; `cancel_invoice` |
 | Stock | `inventory/` | `record_movement` (base units, value), average cost, stock value, counts, reorder levels |
@@ -92,7 +93,7 @@ The core knows nothing about an app's business. An app hands it what only the ap
 | Prefix | App | Main endpoints |
 |---|---|---|
 | `/api/` | core (Feeds + platform) | `auth/…`, `farms/`, `flocks/`, `daily-entries/`, `feed-orders/`, `bills/`, `reports/…`, `settings/rules/`, `change-requests/`, `audit-log/`, `trash/`, `health/` |
-| `/api/accounting/` | accounting | `businesses/` (settings per business; owner edits), `groups/` (the group tree), `accounts/` (each in a group), `parties/` (+ `open-items/`, `statement/`), `cost-centres/`, `report-lines/` + `report-line-assignments/` (owner), `vouchers/`, `reports/{party,account,trial-balance,pnl,balance-sheet,cash-book,outstanding,ageing,cost-centres}/`, `book-lock/` |
+| `/api/accounting/` | accounting | `businesses/` (settings per business; owner edits), `groups/` (the group tree), `accounts/` (each in a group), `parties/` (+ `open-items/`, `statement/`), `cost-centres/`, `report-lines/` + `report-line-assignments/` (owner), `fixed-assets/` (+ `options/`, `<id>/sell/`, `sell-preview/`, `undo-sale/`; owner changes), `depreciation/` (`preview/`, `run/`, `runs/`, `runs/<id>/undo/`), `vouchers/`, `reports/{party,account,trial-balance,pnl,balance-sheet,cash-book,outstanding,ageing,cost-centres}/`, `book-lock/` |
 | `/api/invoicing/` | invoicing | `invoices/` (+ `send/`, `cancel/`) |
 | `/api/inventory/` | inventory | `units/`, `items/`, `movements/`, `stock-on-hand/`, `stock-value/`, `counts/` |
 | `/api/layer/` | layer_farm | `farms/`, `sheds/`, `shed-transfers/`, `report/farm/` (+ `entries/`), `flocks/` (+ `summary/`, `production/`, `report/` (+ `entries/`), `costs/`, `close/`, `reopen/`), `daily-entries/`, `egg-grades/`, `overhead-rules/`, `overhead/…`, `dashboard/`, `egg-sales/`, `bird-sales/`, `purchases/`, `feed-batches/`, `feed-to-flock/`, `applications/`, `collections/`, `payments/`, `expenses/`, `opening/…`, `reverse/<kind>/<id>/` |

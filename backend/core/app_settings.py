@@ -38,6 +38,14 @@ SETTINGS = {
                        'switched on are included; past months do not change.',
         'type': 'bool', 'default': False, 'group': 'How the farm is kept', 'dated': True,
     },
+    'layer_fixed_assets': {
+        'app': 'layer',
+        'name': 'Fixed asset register',
+        'description': 'Off: no Fixed assets page. On: keep sheds, cages and equipment in a register, post their '
+                       'depreciation each month, and work out the gain or loss when one is sold. Nothing in your '
+                       'books changes until you add an asset.',
+        'type': 'bool', 'default': False, 'group': 'How the farm is kept',
+    },
     'layer_edit_window_days': {
         'app': 'layer',
         'name': 'Edit window (days)',
