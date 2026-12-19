@@ -395,6 +395,8 @@ a document that carries tax is rounded to the rupee, the difference going to `RO
 - **Registered:** sales credit `GSTOUT_CGST/SGST/IGST`, bills debit `GSTIN_CGST/SGST/IGST` (both in Duties & Taxes,
   made on first use; input tax keeps a debit balance, the Tally way). A document with only exempt lines prints
   as a Bill of Supply; 0% taxable and exempt are kept apart.
+- **Bill tax follows the supplier.** A line with no rate typed gets none when the supplier party has no GSTIN, and the
+  item's rate (editable per line) when it has one. A rate typed on the line always wins.
 - **Notes** reverse tax in proportion to the amount taken back; the note that exhausts a line takes the remainder, so
   a full return reverses the tax exactly. Cancelling reverses the voucher, tax included.
 - **Hooks only:** `Invoice.reverse_charge` (True is refused for now), `Invoice.e_docs` (reserved for e-invoice / e-way
