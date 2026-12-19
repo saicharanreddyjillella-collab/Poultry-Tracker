@@ -99,7 +99,11 @@ def _tax_lines(*, side, business, party, date, built):
         item = ln.get('item')
         exempt = ln['exempt'] if ln.get('exempt') is not None else bool(item and item.gst_exempt)
         rate = ln.get('gst_rate')
-        rate = Decimal(str((item.gst_rate if item else 0) if rate in (None, '') else rate))
+        if rate in (None, ''):
+            # Tax on a bill follows what the supplier charged: a supplier with no GSTIN charges none, so the
+            # item's rate is only the starting point for a registered supplier. A rate typed on the line wins.
+            rate = item.gst_rate if item and (side == 'OUT' or party.gst_number) else 0
+        rate = Decimal(str(rate))
         if rate not in [Decimal(r) for r in gst.RATES]:
             raise ValidationError(f"GST rate must be one of {', '.join(str(r) for r in gst.RATES)}%.")
         taxed = charged and not exempt

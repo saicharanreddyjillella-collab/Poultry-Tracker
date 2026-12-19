@@ -41,7 +41,8 @@ one feature per commit, tests green, push after each:
    *Built (18 Dec 2026) in the core for every business: cost, date, rate, WDV or straight line, charged to a cost
    centre or the business; monthly posting; sale works out gain or loss. Layer's shed depreciation reaches flocks
    through the ordinary overhead rules. Not yet: moving an asset between sheds, revaluation, tax-style half-year rules.*
-6. Then **B3–B6** (contra and credit/debit notes only; GST on purchases only; bank ticking; core
+6. Then **B3–B6** (contra and credit/debit notes; B4 = full GST, switched per business by `gst_registered`: tax on
+   sales and purchases, GSTR-1 / GSTR-3B summaries and month-end set-off; bank ticking; core
    reports with drill-down), then **B7, B8, F13, G4**, then the rest as use shows the need.
 
 **Not now:** the flock-as-asset write-off (F3, F4); orders, delivery and receipt notes; reversing

@@ -290,3 +290,38 @@ def test_old_sales_become_bills_of_supply():
     got = dict(new.get_model('invoicing', 'Invoice').objects.values_list('number', 'supply'))
     assert got == {'S1': 'BILL_OF_SUPPLY', 'B1': ''}
     migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
+# ─── a bill's tax follows what the supplier charged ───
+
+def _item(rate=18):
+    return Item.objects.create(name='Premix', base_unit=Unit.objects.get(symbol='kg'), business='layer', gst_rate=rate)
+
+
+def _bill_of(vendor, item, **line):
+    return create_invoice(kind='BILL', business='layer', party=vendor, date=TODAY, lines=[
+        {'item': item, 'qty': 10, 'rate': 100, 'account': 'RAWPUR', **line}])
+
+
+@pytest.mark.parametrize('registered', [False, True])
+def test_a_supplier_without_a_gstin_charges_no_gst_by_default(books, registered):
+    if registered:
+        register()
+    vendor = party('Plain', kind='SUPPLIER')
+    inv = _bill_of(vendor, _item())
+    assert (inv.tax_total, inv.total) == (0, 1000) and not inv.lines.get().claimed
+
+
+@pytest.mark.parametrize('registered', [False, True])
+def test_a_supplier_with_a_gstin_starts_from_the_items_rate_and_the_line_can_change_it(books, registered):
+    if registered:
+        register()
+    vendor = party('Taxed', kind='SUPPLIER')
+    vendor.gst_number = '36AAPFU0939F1ZW'
+    vendor.save()
+    item = _item(18)
+    assert _bill_of(vendor, item).tax_total == 180
+    assert _bill_of(vendor, item, gst_rate=5).tax_total == 50
+    assert _bill_of(vendor, item, exempt=True).tax_total == 0
+    plain = party('Plain', kind='SUPPLIER')
+    assert _bill_of(plain, item, gst_rate=12).tax_total == 120          # a rate typed on the line is the owner's word

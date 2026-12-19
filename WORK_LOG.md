@@ -1700,3 +1700,8 @@ Built in the accounting core, for every business; Layer plugs in only through it
   Full suite unchanged.
 - Found while testing: a reused test database that an earlier test had flushed made unrelated tests fail; always run with
   a fresh test database (`scripts/test-backend.sh` does).
+
+### B4 part 1 follow-up: tax on a bill follows the supplier  ✅ DONE (19 Dec 2026)
+- A supplier bill line with no GST rate typed now gets **no GST when the supplier has no GSTIN**, and the item's rate when
+  they have one (the rate can be changed on the line). Same for registered and unregistered businesses. Tests for both.
+- Plan doc "Current scope" B4 line now says full GST, switched per business.
