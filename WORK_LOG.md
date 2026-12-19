@@ -1694,3 +1694,16 @@ Built in the accounting core, for every business; Layer plugs in only through it
 - A supplier bill line with no GST rate typed now gets **no GST when the supplier has no GSTIN**, and the item's rate when
   they have one (the rate can be changed on the line). Same for registered and unregistered businesses. Tests for both.
 - Plan doc "Current scope" B4 line now says full GST, switched per business.
+
+## Step 6, part 2b — GST returns and month-end set-off (B4, second half)  ✅ DONE (19 Dec 2026)
+- The **GST** page (owner) now has four tabs: GST paid, **GSTR-1** (sales to GSTIN parties, other sales by state and rate,
+  credit notes, exempt/nil, HSN summary), **GSTR-3B** (outward tax, input credit claimed, tax payable after set-off), and
+  **Set-off**. GSTR-1 and 3B download as Excel. Each is for a month you pick.
+- **Set-off:** once a month is over, one click sets input tax against output tax in the order the law gives; what is
+  left to pay shows per head, and **Pay GST** posts the payment from a cash or bank ledger. Credit not used stays in the
+  books for the next month. The owner can undo the latest month's set-off. Managers can look but not act.
+- Two set-off requests at once post only once (test with two threads; fails without the lock).
+- Migration: accounting 0016 (the set-off record, new table only).
+- Tests: set-off order (pure), returns tie to the ledgers, 3B carrying figures forward, set-off/pay/undo, API roles and
+  Excel, race; a browser test of the whole month (3B, set-off, pay).
+- Not covered yet: zero-rated exports, reverse charge, and filing (these are summaries to read from, not a filing).

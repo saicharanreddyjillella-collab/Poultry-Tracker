@@ -287,6 +287,12 @@ export const accountingAPI = {
   previewAssetSale: (id, data) => API.post(`/accounting/fixed-assets/${id}/sell-preview/`, data),
   sellFixedAsset: (id, data) => API.post(`/accounting/fixed-assets/${id}/sell/`, data),
   undoAssetSale: (id) => API.post(`/accounting/fixed-assets/${id}/undo-sale/`),
+  gstSetoffPreview: (params) => API.get('/accounting/gst/setoff/preview/', { params }),
+  gstSetoffRun: (data) => API.post('/accounting/gst/setoff/run/', data),
+  gstSetoffs: (params) => API.get('/accounting/gst/setoffs/', { params }),
+  gstSetoffUndo: (id) => API.post(`/accounting/gst/setoffs/${id}/undo/`),
+  gstPayable: (params) => API.get('/accounting/gst/payable/', { params }),
+  gstPay: (data) => API.post('/accounting/gst/pay/', data),
   depreciationPreview: (params) => API.get('/accounting/depreciation/preview/', { params }),
   runDepreciation: (data) => API.post('/accounting/depreciation/run/', data),
   depreciationRuns: (params) => API.get('/accounting/depreciation/runs/', { params }),
@@ -304,6 +310,9 @@ export const invoicingAPI = {
   send: (id) => API.post(`/invoicing/invoices/${id}/send/`),
   cancel: (id) => API.post(`/invoicing/invoices/${id}/cancel/`),
   gstPurchases: (params) => API.get('/invoicing/reports/gst-purchases/', { params }),
+  gstr1: (params) => API.get('/invoicing/reports/gstr1/', { params }),
+  gstr3b: (params) => API.get('/invoicing/reports/gstr3b/', { params }),
+  gstDownload: (which, params) => API.get(`/invoicing/reports/${which}/`, { params: { ...params, download: 'xlsx' }, responseType: 'blob' }),
 };
 
 // ─── Inventory ───

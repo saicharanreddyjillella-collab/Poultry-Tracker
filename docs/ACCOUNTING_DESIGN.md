@@ -402,11 +402,22 @@ a document that carries tax is rounded to the rupee, the difference going to `RO
 - **Hooks only:** `Invoice.reverse_charge` (True is refused for now), `Invoice.e_docs` (reserved for e-invoice / e-way
   bill numbers), `invoicing.services.DOCUMENT_HOOKS` (`fn(invoice, event)`, `'created'`/`'cancelled'`; may veto a cancel).
 - **Report:** `GET /api/invoicing/reports/gst-purchases/?business&from&to` — by month, supplier and rate: taxable,
-  CGST/SGST/IGST, claimed vs counted in cost. (GSTR-1, GSTR-3B and set-off follow in part 2.)
+  CGST/SGST/IGST, claimed vs counted in cost.
+- **GSTR-1 summary** (`/reports/gstr1/`): B2B by GSTIN, B2C large (inter-state, over ₹2.5 lakh, invoice by invoice) and
+  small (by state and rate), credit notes, exempt and nil-rated, HSN summary; parties with no state are listed. Only
+  documents under the registered treatment count; credit notes subtract. **GSTR-3B summary** (`/reports/gstr3b/`):
+  3.1(a) taxable outward, 3.1(c) nil/exempt, 4 input credit claimed, and tax payable after set-off, worked from the
+  tax owed and credit in hand at the start of the period plus the period's own. (Zero-rated exports and reverse
+  charge are not covered.) Both download as Excel (`&download=xlsx`, `accounting/exports.py`).
+- **Month-end set-off** (`accounting/services/gst_setoff.py`, `GstSetOff`): once a month is over, one journal dated its
+  last day, Dr output head / Cr input head, from the book balances, in the order the law gives (IGST credit → IGST,
+  CGST, SGST; CGST credit → CGST, IGST; SGST credit → SGST, IGST). Locked per business so two requests post once;
+  only the latest month can be undone; credit left stays in the books as carried forward. **Pay GST** (owner) is
+  Dr output heads / Cr a cash or bank ledger, up to what is owed.
 - Not covered: Chicken Center posts its own vouchers, so its invoices stay untaxed until it moves onto `create_invoice`.
 
 ### 14.14 Still to come
-GSTR-1 / GSTR-3B summaries and month-end set-off (B4 part 2), bank and cash reconciliation (C13), Tally's voucher
+Bank and cash reconciliation (C13), Tally's voucher
 types and reports (grouped layouts with drill-down: B6), sites as data (the rest of C7), Feeds' grower payments,
 purchases and expenses posting to the core, and the Chicken Center moving to the periodic-stock method (its shrinkage
 still credits Stock in Hand). The build plan and the owner's decisions are in `docs/ACCOUNTING_CORE_PLAN.md`.
