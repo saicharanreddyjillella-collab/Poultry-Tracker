@@ -12,7 +12,7 @@ from accounting.params import business_param
 from core.app_access import is_owner
 from inventory.models import Item, Unit
 
-from .gst_reports import purchases_gst
+from .gst_reports import gstr1, gstr3b, purchases_gst
 from .models import Invoice
 from .serializers import InvoiceSerializer
 from .services import cancel_invoice, create_invoice, create_note, invoice_text, paid_status
@@ -134,3 +134,62 @@ def gst_purchases_view(request):
         return Response({'detail': 'business is needed.'}, status=400)
     df, dt = request.query_params.get('from'), request.query_params.get('to')
     return Response(purchases_gst(biz, date.fromisoformat(df) if df else None, date.fromisoformat(dt) if dt else None))
+
+
+def _period(request):
+    df, dt = request.query_params.get('from'), request.query_params.get('to')
+    return date.fromisoformat(df) if df else None, date.fromisoformat(dt) if dt else None
+
+
+def _sheet(title, rows, cols):
+    return (title, [c[1] for c in cols], [[r[c[0]] for c in cols] for r in rows])
+
+
+_MONEY = [('taxable', 'Taxable value'), ('cgst', 'CGST'), ('sgst', 'SGST'), ('igst', 'IGST')]
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def gstr1_view(request):
+    """GSTR-1 summary: ?business=&from=&to=  (&download=xlsx for Excel)."""
+    biz = business_param(request)
+    if not biz:
+        return Response({'detail': 'business is needed.'}, status=400)
+    df, dt = _period(request)
+    r = gstr1(biz, df, dt)
+    if request.query_params.get('download') == 'xlsx':
+        from accounting.exports import workbook_response
+        inv = [('number', 'Invoice'), ('date', 'Date'), ('gstin', 'GSTIN'), ('party', 'Party'), ('place_of_supply', 'Place of supply'),
+               ('rate', 'Rate %')] + _MONEY
+        return workbook_response(f'GSTR-1 {biz}.xlsx', [
+            _sheet('B2B', r['b2b'], inv),
+            _sheet('B2C large', r['b2c_large'], [c for c in inv if c[0] not in ('gstin', 'party')]),
+            _sheet('B2C small', r['b2c_small'], [('place_of_supply', 'Place of supply'), ('rate', 'Rate %')] + _MONEY),
+            _sheet('Credit notes', r['credit_notes'], [('number', 'Note'), ('date', 'Date'), ('against', 'Against'), ('gstin', 'GSTIN'),
+                                                       ('party', 'Party'), ('rate', 'Rate %')] + _MONEY),
+            _sheet('Exempt and nil', [{'kind': 'Exempt', **r['exempt']}, {'kind': 'Nil rated', **r['nil_rated']}],
+                   [('kind', 'Kind'), ('taxable', 'Value')]),
+            _sheet('HSN', r['hsn'], [('hsn', 'HSN'), ('rate', 'Rate %'), ('qty', 'Quantity')] + _MONEY)])
+    return Response(r)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def gstr3b_view(request):
+    """GSTR-3B summary: ?business=&from=&to=  (&download=xlsx for Excel)."""
+    biz = business_param(request)
+    if not biz:
+        return Response({'detail': 'business is needed.'}, status=400)
+    df, dt = _period(request)
+    r = gstr3b(biz, df, dt)
+    if request.query_params.get('download') == 'xlsx':
+        from accounting.exports import workbook_response
+        rows = [[label, *(r[key][h] for h in ('taxable', 'igst', 'cgst', 'sgst') if h in r[key])] for label, key in
+                (('3.1(a) Outward taxable supplies', 'outward_taxable'), ('3.1(c) Nil rated and exempt outward', 'outward_exempt_nil'),
+                 ('4 Input tax credit', 'itc'))]
+        pay = [['Tax payable after set-off', r['tax_payable']['igst'], r['tax_payable']['cgst'], r['tax_payable']['sgst']],
+               ['Credit carried forward', r['credit_carried_forward']['igst'], r['credit_carried_forward']['cgst'], r['credit_carried_forward']['sgst']]]
+        return workbook_response(f'GSTR-3B {biz}.xlsx', [
+            ('Outward and ITC', ['Table', 'Taxable value', 'IGST', 'CGST', 'SGST'], rows),
+            ('Tax payable', ['Item', 'IGST', 'CGST', 'SGST'], pay)])
+    return Response(r)

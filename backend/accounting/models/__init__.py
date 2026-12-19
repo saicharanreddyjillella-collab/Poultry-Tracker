@@ -11,3 +11,4 @@ __all__ = ['Account', 'Party', 'Voucher', 'Entry', 'BookLock', 'BillAllocation',
 from .allocation import AllocationRule, AllocationRun  # noqa: E402,F401
 from .reporting import ReportLine, ReportLineAssignment  # noqa: E402,F401
 from .assets import FixedAsset, DepreciationRun, DepreciationLine  # noqa: E402,F401
+from .gstsetoff import GstSetOff  # noqa: E402,F401
