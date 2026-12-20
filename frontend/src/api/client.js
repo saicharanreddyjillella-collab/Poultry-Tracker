@@ -315,6 +315,15 @@ export const invoicingAPI = {
   gstDownload: (which, params) => API.get(`/invoicing/reports/${which}/`, { params: { ...params, download: 'xlsx' }, responseType: 'blob' }),
 };
 
+// ─── Books: the core reports with drill-down ───
+export const booksAPI = {
+  report: (name, params) => API.get(`/accounting/books/${name}/`, { params }),
+  ledger: (id, params) => API.get(`/accounting/books/ledger/${id}/`, { params }),
+  voucher: (id, params) => API.get(`/accounting/books/voucher/${id}/`, { params }),
+  stock: (params) => API.get('/inventory/stock-value/', { params }),
+  download: (url, params) => API.get(url, { params: { ...params, download: 'xlsx' }, responseType: 'blob' }),
+};
+
 // ─── Inventory ───
 export const inventoryAPI = {
   units: () => API.get('/inventory/units/'),

@@ -416,7 +416,23 @@ a document that carries tax is rounded to the rupee, the difference going to `RO
   Dr output heads / Cr a cash or bank ledger, up to what is owed.
 - Not covered: Chicken Center posts its own vouchers, so its invoices stay untaxed until it moves onto `create_invoice`.
 
-### 14.14 Still to come
+### 14.14 Core reports with drill-down (B6) — `accounting/services/books.py`, `accounting/books_views.py`
+Tally's layout, for any business, read-only. Every figure opens to what is under it: **group → ledger → entry → the record
+that made it**. Reports are plain trees of nodes (`group` nodes with their ledgers under them, sums added up the tree;
+`ledger` nodes carry the account id): **trial balance** (opening, debit, credit, closing per group and ledger; closing
+nets to nothing), **balance sheet** (liabilities and capital, with the period's earnings, against assets; stock on hand
+and earnings link to the stock summary and P&L), **profit and loss** (trading: sales − cost of goods sold = gross
+profit; then expenses and other income = net profit; the same figures as `ledger.pnl_detailed`), **day book** (vouchers
+by date and type, first 1000 on screen, all in Excel), **cash and bank books** (every ledger in the Cash and Bank groups,
+so a second bank account appears by itself), **ledger** (opening, each entry with a running balance, closing), **voucher**
+(entries and the record it came from), **outstandings** (bill-by-bill ageing, both sides), and the **stock summary**
+(`/api/inventory/stock-value/`). Endpoints `/api/accounting/books/<name>/?business=&from=&to=&as_of=`; `&download=xlsx`
+gives Excel. **PDF is the browser's print** of the same screen (print styles hide the controls). An app tells the core how
+a voucher points back at its record by adding a function to `registry.SOURCE_LINKS` (invoicing does, so an invoice's
+entries open the invoice); otherwise the voucher's source text is shown. Screen: `Books.jsx`, `/layer/books` (owner and
+manager) and `/chicken/books` (owner).
+
+### 14.15 Still to come
 Bank and cash reconciliation (C13), Tally's voucher
 types and reports (grouped layouts with drill-down: B6), sites as data (the rest of C7), Feeds' grower payments,
 purchases and expenses posting to the core, and the Chicken Center moving to the periodic-stock method (its shrinkage

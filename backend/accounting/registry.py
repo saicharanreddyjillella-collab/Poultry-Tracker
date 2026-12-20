@@ -39,3 +39,17 @@ def pnl_group(code):
 
 def netting_group_code():
     return NETTING_GROUP[1] if NETTING_GROUP else None
+
+
+# How a voucher points back at the record it came from, so a report can open it. Each app adds a function that takes a
+# voucher and returns {'kind', 'id', 'label'} or None; the core never names the apps' records.
+SOURCE_LINKS = []
+
+
+def source_of(voucher):
+    for link in SOURCE_LINKS:
+        found = link(voucher)
+        if found:
+            return found
+    label = ' '.join(x for x in (voucher.source_module, voucher.source_ref) if x)
+    return {'kind': '', 'id': None, 'label': label} if label else None

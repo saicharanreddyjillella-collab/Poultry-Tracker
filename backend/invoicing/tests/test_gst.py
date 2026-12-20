@@ -325,3 +325,9 @@ def test_a_supplier_with_a_gstin_starts_from_the_items_rate_and_the_line_can_cha
     assert _bill_of(vendor, item, exempt=True).tax_total == 0
     plain = party('Plain', kind='SUPPLIER')
     assert _bill_of(plain, item, gst_rate=12).tax_total == 120          # a rate typed on the line is the owner's word
+
+
+def test_an_invoices_voucher_opens_back_to_the_invoice(books):
+    from accounting.services import books as core_books
+    inv = sale(party())
+    assert core_books.voucher_detail(inv.voucher)['source'] == {'kind': 'invoice', 'id': inv.id, 'label': inv.number}
