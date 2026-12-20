@@ -41,9 +41,19 @@ one feature per commit, tests green, push after each:
    *Built (18 Dec 2026) in the core for every business: cost, date, rate, WDV or straight line, charged to a cost
    centre or the business; monthly posting; sale works out gain or loss. Layer's shed depreciation reaches flocks
    through the ordinary overhead rules. Not yet: moving an asset between sheds, revaluation, tax-style half-year rules.*
-6. Then **B3–B6** (contra and credit/debit notes; B4 = full GST, switched per business by `gst_registered`: tax on
-   sales and purchases, GSTR-1 / GSTR-3B summaries and month-end set-off; bank ticking; core
-   reports with drill-down), then **B7, B8, F13, G4**, then the rest as use shows the need.
+6. *Built (18–19 Dec 2026):* **B3** contra and credit/debit notes; **B4** full GST, switched per business by
+   `gst_registered` (tax on sales and purchases, notes, round-off, GST paid, GSTR-1 / GSTR-3B summaries, month-end
+   set-off and Pay GST).
+7. **Re-plan, 19 Dec 2026. Build only these, in order, one commit each, stop for review after each:**
+   1. B4 fix: GSTR-1 B2C-large limit is ₹1 lakh from 1 Aug 2024 (₹2.5 lakh before), a dated list. *Built (20 Dec).*
+   2. **B6** core reports with drill-down: Balance Sheet, P&L (gross then net), Trial Balance, Day Book, cash and bank
+      books, ledgers, outstandings, stock summary; group → ledger → entry → source record; Excel and PDF. Generic.
+   3. **B8** Feeds onto the core with all history (§8): plan shown first. Traders become parties (with a merge
+      screen), go-live trader balances entered by the owner, rate-less sales listed for the owner to fill, an
+      idempotent `--dry-run` command, a check report matching Feeds totals to the paisa, run on a copy of live first.
+      `release/feeds-only` needs the accounting apps: that deploy change is planned separately; never force-push it.
+   4. **F13** broiler batches in progress: Feeds' unsold batch costs held as stock at month end.
+8. **Deferred until after real use:** B5 bank ticking, B7 Chicken Center periodic, G4, G6–G13, and the rest.
 
 **Not now:** the flock-as-asset write-off (F3, F4); orders, delivery and receipt notes; reversing
 journals and memo as types; ratio analysis; full GST returns; the Tally export; Tally-style keyboard

@@ -403,7 +403,7 @@ a document that carries tax is rounded to the rupee, the difference going to `RO
   bill numbers), `invoicing.services.DOCUMENT_HOOKS` (`fn(invoice, event)`, `'created'`/`'cancelled'`; may veto a cancel).
 - **Report:** `GET /api/invoicing/reports/gst-purchases/?business&from&to` — by month, supplier and rate: taxable,
   CGST/SGST/IGST, claimed vs counted in cost.
-- **GSTR-1 summary** (`/reports/gstr1/`): B2B by GSTIN, B2C large (inter-state, over ₹2.5 lakh, invoice by invoice) and
+- **GSTR-1 summary** (`/reports/gstr1/`): B2B by GSTIN, B2C large (inter-state, invoice by invoice above a limit that is a dated list in `gst.B2C_LARGE_LIMITS`: ₹2.5 lakh before 1 Aug 2024, ₹1 lakh from then; each invoice uses the limit on its own date) and
   small (by state and rate), credit notes, exempt and nil-rated, HSN summary; parties with no state are listed. Only
   documents under the registered treatment count; credit notes subtract. **GSTR-3B summary** (`/reports/gstr3b/`):
   3.1(a) taxable outward, 3.1(c) nil/exempt, 4 input credit claimed, and tax payable after set-off, worked from the

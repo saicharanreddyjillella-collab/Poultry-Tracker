@@ -1718,3 +1718,10 @@ Built in the accounting core, for every business; Layer plugs in only through it
 - Tests: set-off order (pure), returns tie to the ledgers, 3B carrying figures forward, set-off/pay/undo, API roles and
   Excel, race; a browser test of the whole month (3B, set-off, pay).
 - Not covered yet: zero-rated exports, reverse charge, and filing (these are summaries to read from, not a filing).
+
+## Re-plan 19 Dec, item 1 — GSTR-1 large-sale limit by date  ✅ DONE (20 Dec 2026)
+- An inter-state sale to someone with no GSTIN is listed invoice by invoice in GSTR-1 above ₹1 lakh from 1 Aug 2024
+  (₹2.5 lakh before). The limit is a dated list in the core (`gst.B2C_LARGE_LIMITS`), and each invoice uses the limit
+  on its own date, so old months still read as they did. Test: a ₹1.5 lakh inter-state sale is large from Aug 2024 and
+  small in July 2024; a same-state one is never large.
+- "Current scope" in the plan doc now follows the 19 Dec order (B6, B8, F13; B5, B7, G4 and the rest deferred).

@@ -3,6 +3,8 @@ import datetime
 from collections import defaultdict
 from decimal import Decimal
 
+from accounting import gst
+
 from .models import Invoice, InvoiceLine
 
 D = Decimal
@@ -43,7 +45,6 @@ def purchases_gst(business, date_from=None, date_to=None):
 # Credit notes count against sales and debit notes against bills. Cancelled documents are left out.
 
 HEADS = ('cgst', 'sgst', 'igst')
-LARGE_B2C = D('250000')            # an inter-state sale to someone with no GSTIN is reported invoice by invoice above this
 
 
 def _lines(business, kinds, date_from, date_to):
@@ -93,7 +94,7 @@ def gstr1(business, date_from=None, date_to=None):
                 'number': inv.number, 'date': inv.date, 'gstin': p.gst_number, 'party': p.name,
                 'place_of_supply': inv.place_of_supply, 'rate': ln.gst_rate, 'invoice_total': inv.total, **_zero()})
             _add(row, ln)
-        elif not inv.intra_state and inv.total > LARGE_B2C:
+        elif not inv.intra_state and inv.total > gst.b2c_large_limit(inv.date):
             row = b2c_large.setdefault((inv.number, ln.gst_rate), {
                 'number': inv.number, 'date': inv.date, 'place_of_supply': inv.place_of_supply, 'rate': ln.gst_rate,
                 'invoice_total': inv.total, **_zero()})

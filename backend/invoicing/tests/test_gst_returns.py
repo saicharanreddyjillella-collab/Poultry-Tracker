@@ -229,3 +229,17 @@ def test_the_api_returns_and_downloads_and_only_the_owner_acts(books):
     assert r.status_code == 400
     r = owner.post('/api/accounting/gst/pay/', {'business': 'layer', 'paid_from': cash}, format='json')
     assert r.status_code == 201 and bal('GSTOUT_CGST') == 0
+
+
+def test_the_b2c_large_limit_is_one_lakh_from_1_aug_2024_and_two_and_a_half_before(books):
+    assert gst.b2c_large_limit(datetime.date(2024, 7, 31)) == 250000 and gst.b2c_large_limit(datetime.date(2024, 8, 1)) == 100000
+    Business.objects.filter(code='layer').update(gst_registered_from=datetime.date(2024, 1, 1))
+    far = party('Far', '29')
+    after = sale(far, 150000, gst_rate=5, day=datetime.date(2024, 8, 5))          # ₹1.5 lakh inter-state
+    before = sale(far, 150000, gst_rate=5, day=datetime.date(2024, 7, 5))
+    over = gstr1('layer', datetime.date(2024, 8, 1), datetime.date(2024, 8, 31))
+    assert [x['number'] for x in over['b2c_large']] == [after.number] and over['b2c_small'] == []
+    old = gstr1('layer', datetime.date(2024, 7, 1), datetime.date(2024, 7, 31))
+    assert old['b2c_large'] == [] and [x['place_of_supply'] for x in old['b2c_small']] == ['29'] and before.registered
+    same = sale(party('Near', '36'), 150000, gst_rate=5, day=datetime.date(2024, 8, 6))   # same state is never B2C large
+    assert same.number not in [x['number'] for x in gstr1('layer', datetime.date(2024, 8, 1), datetime.date(2024, 8, 31))['b2c_large']]
