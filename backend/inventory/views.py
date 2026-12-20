@@ -109,7 +109,12 @@ def stock_value_view(request):
     if not biz:
         return Response({'detail': 'business is needed.'}, status=400)
     upto = request.query_params.get('upto')
-    return Response(stock_value(biz, date.fromisoformat(upto) if upto else None))
+    r = stock_value(biz, date.fromisoformat(upto) if upto else None)
+    if request.query_params.get('download') == 'xlsx':
+        from accounting.exports import workbook_response
+        rows = [[x['name'], x['unit'], x['qty'], x['avg_cost'], x['value']] for x in r['rows']] + [['Total', '', '', '', r['total']]]
+        return workbook_response(f'Stock summary {biz}.xlsx', [('Stock summary', ['Item', 'Unit', 'Quantity', 'Average cost', 'Value'], rows)])
+    return Response(r)
 
 
 @api_view(['GET', 'POST'])

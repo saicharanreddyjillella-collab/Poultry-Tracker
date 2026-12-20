@@ -1714,3 +1714,15 @@ Built in the accounting core, for every business; Layer plugs in only through it
   on its own date, so old months still read as they did. Test: a ₹1.5 lakh inter-state sale is large from Aug 2024 and
   small in July 2024; a same-state one is never large.
 - "Current scope" in the plan doc now follows the 19 Dec order (B6, B8, F13; B5, B7, G4 and the rest deferred).
+
+## Re-plan 19 Dec, item 2 — Books: the core reports with drill-down (B6)  ✅ DONE (20 Dec 2026)
+- A new **Books** page (Layer: owner and manager; Chicken Center: owner) with: Trial balance, Balance sheet, Profit & loss
+  (gross profit, then net), Day book, Cash & bank books, Outstandings and Stock summary, for any dates.
+- Every figure opens: a group folds open to its ledgers, a ledger opens to its entries with a running balance, an entry
+  opens to its debits and credits and to the record it came from (an invoice's entries open the invoice).
+- **Excel** from every report; **PDF** is the browser's Print / Save as PDF of the same screen (no PDF library).
+- Cash and bank books cover every cash or bank ledger, so a second bank account appears by itself.
+- The core stays generic: apps say how a voucher links to their record through `registry.SOURCE_LINKS`.
+- Same figures as before: the P&L net/gross and balance-sheet totals are tested against the older reports.
+- No migration. Tests: 8 core tests on a made-up dairy (group totals, ledger = tree figure, balance sheet, P&L, day book,
+  extra bank ledger, source link, API/Excel/other-business), an invoice source test, 2 browser tests.
