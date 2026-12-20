@@ -3,6 +3,7 @@ ledgers it posts to. Nothing here reads an invoice or knows what is being sold; 
 
 Place of supply is by the party's state code against the business's (no ship-to address): the same state gives
 CGST + SGST, half each; another state gives IGST."""
+import datetime
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -102,3 +103,13 @@ def ensure_ledgers():
         group = groups['indirect_exp'] if code == ROUNDOFF else groups['duties_taxes']
         out[code], _ = Account.objects.get_or_create(code=code, defaults={'name': name, 'group': group, 'business': 'common'})
     return out
+
+
+# An inter-state sale to someone with no GSTIN is reported invoice by invoice in GSTR-1 once it is above a limit.
+# The law changes the limit, so it is a dated list (first day it applies, limit); each invoice uses the one in force on its date.
+B2C_LARGE_LIMITS = [(datetime.date(2000, 1, 1), Decimal('250000')), (datetime.date(2024, 8, 1), Decimal('100000'))]
+
+
+def b2c_large_limit(on):
+    """The B2C-large limit in force on a day: ₹2.5 lakh before 1 Aug 2024, ₹1 lakh from then."""
+    return [limit for since, limit in B2C_LARGE_LIMITS if since <= on][-1]
